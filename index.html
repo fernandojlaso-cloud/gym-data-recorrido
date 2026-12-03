@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16191c">
+<title>Gym Data Recorrido</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: app móvil de una columna. Barra superior fija con progreso, pestañas, lista de sectores desplegables. */
+:root{
+  --bg:#edf0f3; --surface:#ffffff; --surface2:#f6f8fa; --ink:#14202b; --muted:#5a6a79; --line:#d8dfe6;
+  --accent:#1f4fd8; --accent-ink:#ffffff;
+  --ok:#17803f; --ok-bg:#e1f3e8; --warn:#a96a00; --warn-bg:#fdf0d5; --bad:#c23030; --bad-bg:#fbe3e3;
+  --font-d:"Space Grotesk",system-ui,sans-serif; --font-b:"Inter",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f161d; --surface:#17212b; --surface2:#1d2a36; --ink:#e8eef4; --muted:#9aabba; --line:#2b3a47;
+  --accent:#6f95ff; --accent-ink:#0b1220;
+  --ok:#52c27f; --ok-bg:#163526; --warn:#e3a43c; --warn-bg:#3a2c10; --bad:#ff7b7b; --bad-bg:#3d1c1c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f161d; --surface:#17212b; --surface2:#1d2a36; --ink:#e8eef4; --muted:#9aabba; --line:#2b3a47;
+  --accent:#6f95ff; --accent-ink:#0b1220;
+  --ok:#52c27f; --ok-bg:#163526; --warn:#e3a43c; --warn-bg:#3a2c10; --bad:#ff7b7b; --bad-bg:#3d1c1c; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--font-b);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
+.wrap{max-width:760px;margin:0 auto}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--surface)}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);margin:0 calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:10px max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.brand b{font:700 18px var(--font-d);letter-spacing:.01em}
+.brand span{color:var(--muted);font-size:12px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0 6px}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .25s}
+.meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.meta input[type=date]{font:inherit;color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+.tabs{display:flex;gap:4px;margin-top:8px}
+.tabs button{flex:1;border:0;background:none;color:var(--muted);font:600 13px var(--font-b);padding:10px 4px;border-bottom:3px solid transparent;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--accent);border-color:var(--accent)}
+h2{font:600 16px var(--font-d);margin:18px 0 8px}
+.hint{color:var(--muted);font-size:12.5px;margin:4px 0 10px}
+.sector{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin:10px 0;overflow:hidden}
+.sector>button.sh{all:unset;box-sizing:border-box;display:flex;width:100%;align-items:center;gap:8px;padding:13px 14px;cursor:pointer;min-height:48px}
+.sector>button.sh:focus-visible,button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sh .nm{font:600 14px var(--font-d);flex:1;min-width:0;letter-spacing:.02em}
+.pill{font-size:11.5px;font-weight:600;border-radius:99px;padding:2px 8px;background:var(--surface2);color:var(--muted);white-space:nowrap}
+.pill.bad{background:var(--bad-bg);color:var(--bad)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.ok{background:var(--ok-bg);color:var(--ok)}
+.chev{transition:transform .15s;color:var(--muted)} .sector.open .chev{transform:rotate(90deg)}
+.sb{display:none;border-top:1px solid var(--line)} .sector.open .sb{display:block}
+.sbtools{display:flex;gap:8px;padding:8px 14px;background:var(--surface2);flex-wrap:wrap}
+.row{padding:11px 14px;border-top:1px solid var(--line)} .row:first-of-type{border-top:0}
+.row .rn{font-weight:500;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+@media (max-width:460px){.grid2{grid-template-columns:1fr}}
+.lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:3px}
+.seg{display:flex;gap:4px}
+.seg button{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:9px 4px;font:500 12px var(--font-b);cursor:pointer;min-height:40px}
+.seg button[aria-pressed=true].ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:600}
+.seg button[aria-pressed=true].reg{background:var(--warn-bg);border-color:var(--warn);color:var(--warn);font-weight:600}
+.seg button[aria-pressed=true].bad{background:var(--bad-bg);border-color:var(--bad);color:var(--bad);font-weight:600}
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:8px 12px;font:600 12.5px var(--font-b);cursor:pointer;min-height:38px}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.sm{padding:5px 9px;min-height:30px;font-size:12px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.detail{margin-top:8px;display:flex;flex-direction:column;gap:8px}
+textarea{width:100%;min-height:62px;font:14px var(--font-b);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap}
+.thumbs div{position:relative}
+.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
+.thumbs button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;line-height:1;padding:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:99px;padding:4px 10px;font:500 12px var(--font-b);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.kpi{background:var(--surface2);border-radius:8px;padding:10px}
+.kpi b{display:block;font:700 22px var(--font-d);font-variant-numeric:tabular-nums}
+.kpi span{font-size:12px;color:var(--muted)}
+pre.rep{white-space:pre-wrap;word-break:break-word;font:12.5px/1.5 var(--font-b);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:260px;overflow:auto;margin:8px 0}
+.field{display:flex;flex-direction:column;gap:3px;min-width:0}
+.field input[type=text],.field input[type=email],.field input[type=tel]{font:14px var(--font-b);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:9px;min-width:0;width:100%}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:8px} @media (max-width:460px){.frow{grid-template-columns:1fr}}
+.checks{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
+.checks label{display:flex;gap:6px;align-items:center;font-size:13px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:13px;z-index:40;max-width:90vw}
+.empty{color:var(--muted);padding:18px;text-align:center}
+a{color:var(--accent)}
+.mic[data-on=true]{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
+.live{font-size:12px;color:var(--muted);font-style:italic}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.seg button.sel[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.note{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);display:flex;flex-direction:column;gap:8px}
+.note textarea{background:var(--surface)}
+.dest{font-size:12px;color:var(--muted)}
+.erow{display:flex;gap:6px;align-items:center;margin-top:6px}
+.erow input[type=text]{flex:1;min-width:0;font:14px var(--font-b);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:8px}
+.bgimg{position:fixed;inset:0;z-index:-1;background:#16191c url(fondo.jpg) center top/cover no-repeat}
+main>h2,main>.hint,main>.empty{color:#f3f1ea;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+html,body{margin:0}
+:root{color-scheme:light}
+[hidden]{display:none!important}
+#login{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;background:#16191c url(fondo.jpg) center top/cover no-repeat}
+#login .box{width:100%;max-width:360px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:10px}
+#login h1{font:700 20px var(--font-d);margin:0}
+#login input{font:15px var(--font-b);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:11px;width:100%}
+#loginMsg{font-size:13px;color:var(--muted);min-height:18px}
+</style>
+</head>
+<body>
+
+<div class="bgimg" aria-hidden="true"></div>
+<div id="login" hidden><form class="box" id="loginForm">
+  <h1>Gym Data · Recorrido</h1>
+  <label class="lbl" for="lgMail">Email</label><input id="lgMail" type="email" autocomplete="username" required>
+  <label class="lbl" for="lgPass">Contraseña</label><input id="lgPass" type="password" autocomplete="current-password" minlength="6" required>
+  <button class="btn pri" type="submit" id="lgIn">Entrar</button>
+  <button class="btn" type="button" id="lgUp">Crear cuenta</button>
+  <div id="loginMsg" role="status"></div>
+</form></div>
+<div class="wrap">
+<header class="top">
+  <div class="brand"><b>Gym Data · Recorrido</b><span id="sedeLbl">Sede Núñez · quincenal</span></div>
+  <div class="bar"><i id="barfill"></i></div>
+  <div class="meta"><label for="fecha">Fecha</label><input type="date" id="fecha"><span id="progTxt"></span><span id="saveTxt"></span><button class="btn sm" id="logout" type="button" hidden>Salir</button></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-rec" aria-selected="true" data-tab="rec">Recorrido</button>
+    <button role="tab" id="t-inf" aria-selected="false" data-tab="inf">Informe</button>
+    <button role="tab" id="t-tra" aria-selected="false" data-tab="tra">Transversales</button>
+  </div>
+</header>
+<main id="main"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+/* ---------- Datos base (tomados del Excel "Control de instalaciones, máquinas y limpieza") ---------- */
+const DEF_SECTORS=[
+ {n:"FRENTE CLUB",i:["Fachada","Vereda","Cortina","Canteros","Zócalo amarillo de bicicletero"]},
+ {n:"RECEPCIÓN",i:["Plantas","Alfombra entrada","Salida de emergencia","Molinetes","Paredes","Pantallas digitales","Mueble recepción","Rejilla de ventilación","Puertas blindex","Piso","Luminarias"]},
+ {n:"BICICLETERO",i:["Luminarias","Piso","Vidrios","Estructura metálica","Paredes","Techo","Porta bicicleta"]},
+ {n:"OCEAN (SALÓN OUTDOOR)",i:["Alfombra","Tarima","Barandas","Reflectores y enchufes"]},
+ {n:"ESCALERAS / RAMPA",i:["Vidrios","Piso","Baranda","Zócalos rampa + pileta","Nariz de escalón","Iluminación","Techo","Lockers chicos + cola de ratón"]},
+ {n:"SPINNING",i:["Iluminación","Tarima","Paredes y luces","Piso","Zócalo","Nariz amarilla","Ventanas","Cubículos / lockers","Bicicletas","Rack de sonido","Cartelería y comunicación","Cestos de basura"]},
+ {n:"MUSCULACIÓN",i:["Piso","Piso alto impacto","Piso negro","Máquinas mecánicas","Vidrios","Espejos","Mobiliario profesores","Ductos (óxido y limpieza)","Paredes y columnas","Ventana","Techo","Luminarias","Dispenser varios","Máquina expendedora","Locker diario digital","Cestos de basura","Cartelería","Zócalo goma gris","Locker diario chicos (llaves y cola de ratón)","Nariz de escalón amarillo","Baliza y matafuego","Bordes amarillos de islas","Barandas"]},
+ {n:"HAMMER",i:["Piso alto impacto","Gráfica","Espejos","Ductos + rejillas","Paredes","Techo","Luminarias","Cestos de basura","Zócalo goma gris","Rejilla de ventilación","Puerta caldera","Baliza y matafuego","Bordes amarillos de islas","Barandas","Luminarias sector duchas"]},
+ {n:"FUNCIONAL Y CARDIO",i:["Piso gris","Piso pintitas","Mobiliario y elementos rack","Máquinas cardio","Vidrios","Puerta de emergencia","Televisores","Aire acondicionado","Ductos","Paredes","Ventanales + zócalo","Luminarias","Cestos de basura","Zócalo solárium / Libertador","Puerta solárium / Libertador","Nariz de escalón amarillo","Gráficas y cartelería"]},
+ {n:"SALÓN 1",i:["Piso","Paredes","Iluminación","Sonido","Tarima","Ventanal","Materiales","Espejos","Aire","Techo","Box guardado","Carpintería metálica","Dispositivo de alcohol / papel","Barandas"]},
+ {n:"SALÓN 2",i:["Piso","Paredes","Iluminación","Espejos","Techo","Ventanales","Orden y presentación de elementos","Cartelería y comunicación","Estado de los zócalos","Baranda"]},
+ {n:"VESTUARIO DAMAS",i:["Duchas","Llamamozo","Puertas baños","Aromatizador","Climatización","Inodoros","Cesto de basura","Luminarias","Piso","Bancos","Percheros","Espejos","Grifería","Paredes","Planchita","Secadores de pelo","Koinhor","Dispenser de agua","Dispenser varios","Secador de mano","Techos","Lockers","Jaula de limpieza","Puerta principal"]},
+ {n:"VESTUARIO CABALLEROS",i:["Duchas","Llamamozo","Puertas baños","Aromatizador","Climatización","Inodoros","Cesto de basura","Luminarias","Piso","Bancos","Percheros","Espejos","Grifería","Paredes","Secadores de pelo","Koinhor","Dispenser de agua","Dispenser varios","Secador de mano","Techos","Lockers","Jaula de limpieza","Puerta principal","Baños discapacitados"]},
+ {n:"VESTUARIO NIÑAS",i:["Baño","Bancos","Iluminación","Paredes","Climatización","Piso","Juego","Box guardado","Secadores","Puertas","Luz de emergencia + señalética"]},
+ {n:"VESTUARIO NIÑOS",i:["Baño","Bancos","Iluminación","Paredes","Climatización","Piso","Juego","Box guardado","Secadores","Puertas","Luz de emergencia + señalética"]},
+ {n:"PILETAS MEDIANA Y CHICA",i:["Agua","Bordes pileta","Barandas + red de seguridad","Ventanales + zócalos / sala y solárium","Vidrios tostados","Piso","Paredes","Redes protectoras","Lavapiés","Control de acceso pileta","Luces de emergencia","Iluminación","Escaleras de acceso","Cestos de basura","Cables, llaves de luz y enchufes","Bancos + mangrullo","Matafuego y balizas","Tapas (óxido)"]},
+ {n:"PILETA GRANDE",i:["Agua","Bordes pileta","Barandas","Andariveles","Ventanales Libertador y tostado","Vidrios","Matafuego y balizas","Piso","Paredes","Redes protectoras","Cajones para materiales","Luces de emergencia","Iluminación","Cestos de basura","Cables, llaves de luz y enchufes","Tapas (óxido)","Antideslizante (rampa)"]},
+ {n:"SOLÁRIUM",i:["Sillas","Reposeras","Jardinería","Escalera","Baranda","Duchas","Red","Luminarias","Sombrillas","Canteros"]},
+ {n:"TRAINING BLOCK",i:["Alfombra","Rejillas","Máquinas mecánicas","Jaulas","Bicicletas","Rack guardado","Canteros","Paredes","Sonido","Luminarias","Cestos de basura"]},
+ {n:"OFICINAS",i:["Escritorios y orden","Vidrios / paredes / techos","Piso","Luminarias"]},
+ {n:"MÁQUINAS MECÁNICAS",maq:1,i:["Dominada asistida","Multi hip","Peck deck / reverse fly","Dorsalera","Low row","Óctuple","Abdomen","Vertical tracción","Pectoral (chest press)","Hombros (shoulder press)","Polea doble","Cuádriceps - isquios","Camilla femorales","Kynesis","Prensa","Hammer","Bancos"]},
+ {n:"MÁQUINAS CARDIO",maq:1,i:["Cintas","Bicicletas","Remos","Elípticos / vario","Escalera / skill"]}
+];
+const FL={ok:"Funciona bien",def:"Funciona mal",off:"Fuera de servicio"};
+const LL={ok:"Limpio",reg:"Malas condiciones",dirty:"Sucio"};
+const DEFAULT_AREAS=[
+ {id:"mant",name:"Mantenimiento propio",resp:"",email:"",rules:{maint:1}},
+ {id:"maq",name:"Mantenimiento de máquinas",resp:"",email:"",rules:{maqs:1}},
+ {id:"ger",name:"Gerencia de mantenimiento",resp:"",email:"",rules:{all:1}},
+ {id:"limp",name:"Limpieza",resp:"",email:"",rules:{clean:1}},
+ {id:"mkt",name:"Marketing",resp:"",email:"",rules:{kw:"cartel,gráfic,pantalla,comunicaci,señalét,fachada,televisor"}}
+];
+
+/* ---------- Estado ---------- */
+const clone=o=>JSON.parse(JSON.stringify(o));
+const buildDefault=()=>DEF_SECTORS.map((s,si)=>({id:"s"+si,n:s.n,maq:s.maq?1:0,i:s.i.map((n,ii)=>({id:"i"+ii,n}))}));
+let db=null, assets=null, dict=null, mcp=null, dl=null;
+let areas=clone(DEFAULT_AREAS), sectors=buildDefault();
+let round=null, rounds=[], tab="rec", open=new Set(), activeNote=null, saveT=null, structT=null, sedeName="Núñez", edit=false;
+const LS="gymdata-recorrido-v1";
+const NT={mant:"Mantenimiento",limp:"Limpieza"};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const fmtDate=s=>{const[a,b,c]=String(s).split("-");return c+"/"+b+"/"+a};
+function toast(t){const e=$("#toast");e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3200)}
+const newRound=()=>({id:uid(),date:today(),status:"open",items:{},created:Date.now()});
+const key=(sid,iid)=>sid+"|"+iid;
+const secOf=sid=>sectors.find(s=>s.id===sid);
+function parseK(k){const[sid,iid]=k.split("|");const s=secOf(sid);return{s,i:s&&s.i.find(x=>x.id===iid)}}
+const blank=()=>({f:null,l:null,notes:[],add:[],rem:[]});
+const it=k=>round.items[k]||(round.items[k]=blank());
+const isIssue=x=>!!x&&(x.f==="def"||x.f==="off"||x.l==="reg"||x.l==="dirty");
+function normRound(r){
+  r.items=r.items||{};
+  Object.keys(r.items).forEach(k0=>{
+    let k=k0;const x=r.items[k0];
+    const m=/^(\d+)-(\d+)$/.exec(k0);
+    if(m){delete r.items[k0];k="s"+m[1]+"|i"+m[2];r.items[k]=x}
+    if(!Array.isArray(x.notes)){x.notes=[];
+      if(x.obs||(x.ph&&x.ph.length))x.notes.push({id:uid(),t:(x.l==="reg"||x.l==="dirty")&&!(x.f==="def"||x.f==="off")?"limp":"mant",txt:x.obs||"",ph:x.ph||[]});
+      delete x.obs;delete x.ph}
+    delete x.to;x.add=x.add||[];x.rem=x.rem||[];
+  });
+  return r;
+}
+
+/* ---------- Derivación: cada entrada (falla, limpieza, nota) viaja según su tipo ---------- */
+function areasFor(sec,name,type){
+  const out=new Set(),txt=(name+" "+sec.n).toLowerCase();
+  areas.forEach(a=>{const r=a.rules||{};
+    if(r.all)out.add(a.id);
+    if(type==="mant"&&r.maint&&!sec.maq)out.add(a.id);
+    if(type==="mant"&&r.maqs&&sec.maq)out.add(a.id);
+    if(type==="limp"&&r.clean)out.add(a.id);
+    if(r.kw&&String(r.kw).split(",").map(s=>s.trim().toLowerCase()).filter(Boolean).some(k=>txt.includes(k)))out.add(a.id);
+  });
+  return out;
+}
+function adjust(set,x){(x.add||[]).forEach(a=>set.add(a));(x.rem||[]).forEach(a=>set.delete(a));return set}
+function entries(x){
+  const e=[];
+  if(x.f==="off"||x.f==="def")e.push({kind:"f",type:"mant",sev:x.f==="off"?0:1,text:"Funcionamiento: "+FL[x.f]});
+  if(x.l==="reg"||x.l==="dirty")e.push({kind:"l",type:"limp",sev:2,text:"Limpieza: "+LL[x.l]});
+  (x.notes||[]).forEach(n=>e.push({kind:"n",type:n.t,sev:3,text:"["+NT[n.t]+"] "+((n.txt||"").replace(/\s+/g," ").trim()||"(sin texto)"),note:n}));
+  return e;
+}
+function entryAreas(s,i,x,e){return adjust(areasFor(s,i.n,e.type),x)}
+function itemAreas(s,i,x){const u=new Set();entries(x).forEach(e=>areasFor(s,i.n,e.type).forEach(a=>u.add(a)));return adjust(u,x)}
+
+/* ---------- Persistencia ---------- */
+function setSave(t){$("#saveTxt").textContent=t}
+function queueSave(){setSave("Guardando…");clearTimeout(saveT);saveT=setTimeout(saveNow,700)}
+async function saveNow(){
+  try{
+    if(db)await db.doc("rondas/"+round.id).set(clone(round));
+    else localStorage.setItem(LS+"-r-"+round.id,JSON.stringify(round));
+    setSave("Guardado");
+  }catch(e){setSave("No se pudo guardar")}
+  if(!rounds.some(r=>r.id===round.id))rounds.unshift(round);
+}
+async function saveAreas(){
+  try{const d={list:areas,sede:sedeName};if(db)await db.doc("config/areas").set(d);else localStorage.setItem(LS+"-areas",JSON.stringify(d))}catch(e){}
+}
+function queueStruct(){clearTimeout(structT);structT=setTimeout(async()=>{
+  try{const d={list:sectors};if(db)await db.doc("config/sectors").set(d);else localStorage.setItem(LS+"-sectors",JSON.stringify(d))}catch(e){}},600)}
+async function loadAll(){
+  rounds=[];
+  try{
+    if(db){
+      const a=await db.doc("config/areas").get();if(a.exists){const d=a.data();if(d.list)areas=clone(d.list);if(d.sede)sedeName=d.sede}
+      const sc=await db.doc("config/sectors").get();if(sc.exists&&sc.data().list&&sc.data().list.length)sectors=clone(sc.data().list);
+      const q=await db.collection("rondas").get();rounds=q.docs.map(d=>clone(d.data()));
+    }else{
+      const a=JSON.parse(localStorage.getItem(LS+"-areas")||"null");if(a){areas=a.list||areas;sedeName=a.sede||sedeName}
+      const sc=JSON.parse(localStorage.getItem(LS+"-sectors")||"null");if(sc&&sc.list&&sc.list.length)sectors=sc.list;
+      for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(LS+"-r-"))rounds.push(JSON.parse(localStorage.getItem(k)))}
+    }
+  }catch(e){}
+  rounds.forEach(normRound);
+  rounds.sort((a,b)=>(b.created||0)-(a.created||0));
+  round=rounds.find(r=>r.status==="open")||newRound();
+  open=new Set(sectors[0]?[sectors[0].id]:[]);
+}
+
+/* ---------- Métricas ---------- */
+function stats(r=round){
+  let total=0,done=0,fo=0,fd=0,ff=0,lo=0,lr=0,ld=0,notes=0;
+  sectors.forEach(s=>s.i.forEach(i=>{total++;const x=r.items[key(s.id,i.id)];if(!x)return;
+    if(x.f&&x.l)done++;
+    if(x.f==="ok")fo++;if(x.f==="def")fd++;if(x.f==="off")ff++;
+    if(x.l==="ok")lo++;if(x.l==="reg")lr++;if(x.l==="dirty")ld++;
+    notes+=(x.notes||[]).length;}));
+  return{total,done,fo,fd,ff,lo,lr,ld,notes,issues:fd+ff+lr+ld};
+}
+function updateProgress(){
+  const s=stats();$("#barfill").style.width=(s.total?s.done/s.total*100:0)+"%";
+  $("#progTxt").textContent=s.done+" de "+s.total+" espacios revisados";
+}
+
+/* ---------- Pestaña Recorrido ---------- */
+function sectorHTML(s){
+  let done=0,bad=0,warn=0,nn=0;
+  s.i.forEach(i=>{const x=round.items[key(s.id,i.id)];if(!x)return;if(x.f&&x.l)done++;
+    if(x.f==="def"||x.f==="off")bad++;if(x.l==="reg"||x.l==="dirty")warn++;nn+=(x.notes||[]).length});
+  const isOpen=open.has(s.id);
+  return `<section class="sector${isOpen?" open":""}" data-s="${esc(s.id)}">
+    <button class="sh" data-act="toggle" data-s="${esc(s.id)}" aria-expanded="${isOpen}">
+      <span class="nm">${esc(s.n)}</span>
+      ${bad?`<span class="pill bad">${bad} falla${bad>1?"s":""}</span>`:""}${warn?`<span class="pill warn">${warn} limpieza</span>`:""}${nn?`<span class="pill">${nn} nota${nn>1?"s":""}</span>`:""}
+      <span class="pill${s.i.length&&done===s.i.length?" ok":""}">${done}/${s.i.length}</span><span class="chev">▶</span></button>
+    <div class="sb">${isOpen?sectorBody(s):""}</div></section>`;
+}
+function sectorBody(s){
+  return `<div class="sbtools"><button class="btn sm" data-act="allok" data-s="${esc(s.id)}">Marcar lo pendiente como OK y limpio</button></div>`+
+    (s.i.length?s.i.map(i=>rowHTML(s,i)).join(""):`<div class="empty">Este sector no tiene espacios. Agregalos desde “Editar sectores y espacios”.</div>`);
+}
+function rowHTML(s,i){
+  const k=key(s.id,i.id),x=round.items[k]||blank();
+  const seg=(grp,opts,cur)=>`<div class="seg" role="group">`+opts.map(([v,t,c])=>`<button class="${c}" data-act="set" data-g="${grp}" data-v="${v}" data-k="${esc(k)}" aria-pressed="${cur===v}">${t}</button>`).join("")+`</div>`;
+  const hasE=entries(x).length>0;
+  return `<div class="row" data-k="${esc(k)}">
+    <div class="rn"><span>${esc(i.n)}</span><button class="btn sm" data-act="addnote" data-k="${esc(k)}">+ Nota / foto</button></div>
+    <div class="grid2">
+      <div><div class="lbl">Funcionamiento</div>${seg("f",[["ok","Bien","ok"],["def","Mal","reg"],["off","Fuera","bad"]],x.f)}</div>
+      <div><div class="lbl">Limpieza</div>${seg("l",[["ok","Limpio","ok"],["reg","Malo","reg"],["dirty","Sucio","bad"]],x.l)}</div>
+    </div>
+    ${(x.notes||[]).map(n=>noteHTML(s,i,k,x,n)).join("")}
+    ${hasE?chipsHTML(s,i,k,x):""}</div>`;
+}
+function noteHTML(s,i,k,x,n){
+  const listening=dict&&activeNote&&activeNote.nid===n.id&&dict.active&&dict.active();
+  const dest=[...adjust(areasFor(s,i.n,n.t),x)].map(id=>(areas.find(a=>a.id===id)||{}).name).filter(Boolean);
+  const tb=(v,t)=>`<button class="sel" data-act="ntype" data-k="${esc(k)}" data-n="${n.id}" data-v="${v}" aria-pressed="${n.t===v}">${t}</button>`;
+  return `<div class="note" data-n="${n.id}">
+    <div class="lbl">Esta nota es de</div>
+    <div class="seg">${tb("mant","🔧 Mantenimiento")}${tb("limp","🧹 Limpieza")}</div>
+    <textarea id="obs-${n.id}" data-k="${esc(k)}" data-n="${n.id}" placeholder="Qué pasa (podés dictarlo con el micrófono)">${esc(n.txt)}</textarea>
+    <div class="acts">
+      ${dict?`<button class="btn mic" data-act="mic" data-k="${esc(k)}" data-n="${n.id}" data-on="${!!listening}">${listening?"■ Detener dictado":"🎙 Dictar"}</button>`:""}
+      <button class="btn" data-act="photo" data-k="${esc(k)}" data-n="${n.id}">📷 Foto</button>
+      <button class="btn sm" data-act="delnote" data-k="${esc(k)}" data-n="${n.id}">Quitar nota</button><span class="live" id="live-${n.id}"></span>
+    </div>
+    ${n.ph&&n.ph.length?`<div class="thumbs">${n.ph.map((u,pi)=>`<div><img src="${esc(u)}" alt="Foto ${pi+1}"><button data-act="delph" data-k="${esc(k)}" data-n="${n.id}" data-p="${pi}" aria-label="Quitar foto">×</button></div>`).join("")}</div>`:""}
+    <div class="dest">Viaja a: ${dest.length?esc(dest.join(", ")):"<b>ninguna área</b> (revisá Transversales)"}</div>
+  </div>`;
+}
+function chipsHTML(s,i,k,x){
+  const eff=itemAreas(s,i,x);
+  return `<div style="margin-top:8px"><div class="lbl">Se deriva a (tocá para sumar o quitar)</div><div class="chips">${areas.map(a=>`<button class="chip" data-act="to" data-k="${esc(k)}" data-a="${esc(a.id)}" aria-pressed="${eff.has(a.id)}">${esc(a.name)}</button>`).join("")}</div></div>`;
+}
+function renderRec(){
+  if(edit){renderEdit();return}
+  $("#main").innerHTML=`<div class="acts" style="margin:12px 0 0"><button class="btn" data-act="editon">✎ Editar sectores y espacios</button></div>
+  <p class="hint">Recorrido quincenal. En cada espacio marcá cómo funciona y cómo está la limpieza. Si hay algo para reportar, agregá una nota o foto y elegí si es de Mantenimiento o de Limpieza: así llega al área correcta.</p>`+sectors.map(sectorHTML).join("")+
+   `<div class="card"><button class="btn pri" data-act="goinf" style="width:100%">Terminar recorrido y armar informes</button></div>`;
+  updateProgress();
+}
+function rerenderSector(sid){
+  const el=document.querySelector(`.sector[data-s="${sid}"]`),s=secOf(sid);if(!el||!s)return;
+  const t=document.createElement("div");t.innerHTML=sectorHTML(s);el.replaceWith(t.firstElementChild);updateProgress();
+}
+function rerenderRow(k){
+  const {s,i}=parseK(k);if(!s||!i)return;
+  const el=document.querySelector(`.row[data-k="${CSS.escape(k)}"]`);if(!el)return;
+  const t=document.createElement("div");t.innerHTML=rowHTML(s,i);el.replaceWith(t.firstElementChild);
+  const sec=document.querySelector(`.sector[data-s="${s.id}"]`);
+  if(sec){const tmp=document.createElement("div");tmp.innerHTML=sectorHTML(s);sec.querySelector("button.sh").innerHTML=tmp.querySelector("button.sh").innerHTML}
+  updateProgress();
+}
+
+/* ---------- Edición de sectores y espacios ---------- */
+function renderEdit(){
+  let h=`<div class="card"><b style="font-family:var(--font-d)">Editar sectores y espacios</b>
+    <p class="hint">Cambiá nombres, ordená, agregá o quitá. Los cambios se guardan solos y valen para los próximos recorridos. Marcá “sector de máquinas” para que sus fallas vayan al área de mantenimiento de máquinas.</p>
+    <button class="btn pri" data-act="editoff">Listo</button></div>`;
+  sectors.forEach((s,si)=>{
+    h+=`<div class="card" data-s="${esc(s.id)}">
+      <div class="field"><label class="lbl" for="sn-${esc(s.id)}">Sector</label><input type="text" id="sn-${esc(s.id)}" data-edit="sname" data-s="${esc(s.id)}" value="${esc(s.n)}"></div>
+      <div class="acts" style="margin:8px 0"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-edit="smaq" data-s="${esc(s.id)}" ${s.maq?"checked":""}> Sector de máquinas</label>
+        <button class="btn sm" data-act="smove" data-s="${esc(s.id)}" data-d="-1" ${si===0?"disabled":""} aria-label="Subir sector">↑</button>
+        <button class="btn sm" data-act="smove" data-s="${esc(s.id)}" data-d="1" ${si===sectors.length-1?"disabled":""} aria-label="Bajar sector">↓</button>
+        <button class="btn sm" data-act="sdel" data-s="${esc(s.id)}">Eliminar sector</button></div>
+      ${s.i.map((i,ii)=>`<div class="erow"><input type="text" aria-label="Espacio" data-edit="iname" data-s="${esc(s.id)}" data-i="${esc(i.id)}" value="${esc(i.n)}">
+        <button class="btn sm" data-act="imove" data-s="${esc(s.id)}" data-i="${esc(i.id)}" data-d="-1" ${ii===0?"disabled":""} aria-label="Subir">↑</button>
+        <button class="btn sm" data-act="imove" data-s="${esc(s.id)}" data-i="${esc(i.id)}" data-d="1" ${ii===s.i.length-1?"disabled":""} aria-label="Bajar">↓</button>
+        <button class="btn sm" data-act="idel" data-s="${esc(s.id)}" data-i="${esc(i.id)}" aria-label="Eliminar espacio">✕</button></div>`).join("")}
+      <div class="erow" style="margin-top:8px"><input type="text" id="ni-${esc(s.id)}" data-edit="newitem" data-s="${esc(s.id)}" placeholder="Nuevo espacio (ej: Luminarias)"><button class="btn sm pri" data-act="iadd" data-s="${esc(s.id)}">Agregar</button></div>
+    </div>`;
+  });
+  h+=`<div class="card"><div class="lbl">Nuevo sector</div><div class="erow"><input type="text" id="newsec" data-edit="newsec" placeholder="Nombre del sector (ej: Salón 3)"><button class="btn sm pri" data-act="sadd">Agregar</button></div></div>`;
+  $("#main").innerHTML=h;
+}
+function mv(arr,idx,d){const j=idx+d;if(j<0||j>=arr.length)return;const t=arr[idx];arr.splice(idx,1);arr.splice(j,0,t)}
+
+/* ---------- Informe ---------- */
+function areaReport(a,r=round){
+  const blocks=[];let count=0;
+  sectors.forEach(s=>{const lines=[];
+    s.i.forEach(i=>{const x=r.items[key(s.id,i.id)];if(!x)return;
+      const es=entries(x).filter(e=>entryAreas(s,i,x,e).has(a.id));if(!es.length)return;
+      count++;lines.push({i,es,sev:Math.min(...es.map(e=>e.sev)),ph:es.reduce((t,e)=>t.concat(e.note?e.note.ph||[]:[]),[])});});
+    lines.sort((p,q)=>p.sev-q.sev);if(lines.length)blocks.push({s,lines});});
+  const subj="Recorrido "+sedeName+" "+fmtDate(r.date)+" · "+a.name+" ("+count+" punto"+(count!==1?"s":"")+")";
+  let body="Hola"+(a.resp?" "+a.resp:"")+",\n\nResultado del recorrido quincenal de la sede "+sedeName+" del "+fmtDate(r.date)+". Puntos que requieren la intervención de "+a.name+":\n";
+  const photos=[];
+  blocks.forEach(({s,lines})=>{body+="\n"+s.n+"\n";lines.forEach(l=>{body+="- "+l.i.n+"\n";
+    l.es.forEach(e=>{body+="    · "+e.text+(e.note&&e.note.ph&&e.note.ph.length?" ("+e.note.ph.length+" foto"+(e.note.ph.length>1?"s":"")+")":"")+"\n"});
+    l.ph.forEach(u=>photos.push(u));});});
+  if(!count)body+="\nSin puntos pendientes para tu área en este recorrido.\n";
+  body+="\nGracias.\nGym Data · Recorrido";
+  return{count,subj,body,photos};
+}
+function waNumber(p){
+  let d=String(p||"").replace(/\D/g,"");if(!d)return"";d=d.replace(/^00/,"");
+  if(d.startsWith("54")){if(d.length===12&&d[2]!=="9")d=d.slice(0,2)+"9"+d.slice(2)}
+  else{d=d.replace(/^0/,"");if(d.length>10)d=d.replace(/^(\d{2,4})15(\d{6,8})$/,"$1$2");if(d.length===10)d="549"+d}
+  return d.length>=11?d:"";
+}
+function waLink(a,r){
+  const n=waNumber(a.phone);if(!n||!r.count)return"";
+  let t="*"+r.subj+"*\n\n"+r.body;
+  if(t.length>1500)t=t.slice(0,1450).replace(/\n[^\n]*$/,"")+"\n…(informe completo por mail)";
+  return "https://wa.me/"+n+"?text="+encodeURIComponent(t);
+}
+function renderInf(){
+  const s=stats();const closed=round.status==="closed";
+  let h=`<h2>Resumen del recorrido del ${fmtDate(round.date)}</h2>
+  <div class="card"><div class="kpis">
+    <div class="kpi"><b>${s.done}/${s.total}</b><span>espacios revisados</span></div>
+    <div class="kpi"><b style="color:var(--bad)">${s.fd+s.ff}</b><span>fallas de funcionamiento (${s.ff} fuera de servicio)</span></div>
+    <div class="kpi"><b style="color:var(--warn)">${s.lr+s.ld}</b><span>con limpieza a mejorar (${s.ld} sucios)</span></div>
+    <div class="kpi"><b>${s.notes}</b><span>notas con foto o texto</span></div>
+  </div>
+  ${s.done<s.total?`<p class="hint">Faltan ${s.total-s.done} espacios por completar. Podés enviar los informes igual.</p>`:""}
+  <div class="acts" style="margin-top:10px">
+    <button class="btn pri" data-act="close">${closed?"Recorrido cerrado ✓ (reabrir)":"Cerrar recorrido"}</button>
+    <button class="btn" data-act="csv">Descargar planilla (CSV)</button>
+  </div></div>
+  <h2>Informes por área</h2><p class="hint">Cada área recibe solo lo que le corresponde según el tipo de cada nota (mantenimiento o limpieza). Los destinatarios se cargan en Transversales.</p>`;
+  areas.forEach(a=>{
+    const r=areaReport(a);const mail=/^\S+@\S+\.\S+$/.test(a.email||"");const wl=waLink(a,r);
+    h+=`<div class="card" data-a="${esc(a.id)}"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b style="font-family:var(--font-d)">${esc(a.name)}</b><span class="pill ${r.count?"bad":"ok"}">${r.count} punto${r.count!==1?"s":""}</span></div>
+    <div class="hint">${mail?"Para: "+esc(a.email):"Sin email cargado (completalo en Transversales)"}${a.resp?" · "+esc(a.resp):""}${a.phone?" · WhatsApp: "+esc(a.phone):""}</div>
+    ${r.count?`<pre class="rep">${esc(r.body)}</pre>
+    <div class="acts">${navigator.share?`<button class="btn pri" data-act="share" data-a="${esc(a.id)}">Compartir con fotos</button>`:""}
+    <button class="btn" data-act="copy" data-a="${esc(a.id)}">Copiar informe</button>
+    ${mail?`<a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="mailto:${esc(a.email)}?subject=${encodeURIComponent(r.subj)}&body=${encodeURIComponent(r.body)}" target="_blank" rel="noopener">Abrir en mi correo</a>`:""}${wl?`<a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="${esc(wl)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`:""}</div>
+    <div class="live" id="gm-${esc(a.id)}">${r.photos.length?r.photos.length+" foto(s): usá “Compartir con fotos” para enviarlas.":""}</div>`:`<div class="hint">Nada para enviar a esta área.</div>`}</div>`;
+  });
+  const prev=rounds.filter(r=>r.id!==round.id);
+  h+=`<h2>Recorridos</h2><div class="card"><button class="btn" data-act="new">Empezar nuevo recorrido</button>`+
+   (prev.length?`<div style="margin-top:10px">`+prev.slice(0,12).map(r=>{const t=stats(r);return `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span>${fmtDate(r.date)} · ${r.status==="closed"?"cerrado":"abierto"} · ${t.issues} puntos</span><button class="btn sm" data-act="openround" data-id="${esc(r.id)}">Abrir</button></div>`}).join("")+`</div>`:"")+`</div>`;
+  $("#main").innerHTML=h;
+}
+
+/* ---------- Transversales ---------- */
+function renderTra(){
+  let h=`<h2>Áreas y transversales</h2><p class="hint">Quién recibe el informe al terminar el recorrido. Agregá las áreas que necesites (marketing, seguridad, comercial…) y definí qué recibe cada una. Las notas de mantenimiento van a las áreas que reciben fallas; las de limpieza, a las que reciben limpieza.</p>
+  <div class="card"><div class="field"><label class="lbl" for="sedeIn">Nombre de la sede</label><input type="text" id="sedeIn" value="${esc(sedeName)}"></div></div>`;
+  areas.forEach((a,ai)=>{const r=a.rules||{};
+    h+=`<div class="card" data-ai="${ai}">
+     <div class="frow"><div class="field"><label class="lbl" for="an${ai}">Área</label><input type="text" id="an${ai}" data-f="name" data-ai="${ai}" value="${esc(a.name)}"></div>
+     <div class="field"><label class="lbl" for="ar${ai}">Responsable</label><input type="text" id="ar${ai}" data-f="resp" data-ai="${ai}" value="${esc(a.resp)}" placeholder="Nombre"></div></div>
+     <div class="field" style="margin-top:8px"><label class="lbl" for="ae${ai}">Email</label><input type="email" id="ae${ai}" data-f="email" data-ai="${ai}" value="${esc(a.email)}" placeholder="nombre@empresa.com"></div>
+     <div class="field" style="margin-top:8px"><label class="lbl" for="ap${ai}">WhatsApp (con código de área)</label><input type="tel" inputmode="tel" id="ap${ai}" data-f="phone" data-ai="${ai}" value="${esc(a.phone||"")}" placeholder="11 5555 1234"></div>
+     <div class="lbl" style="margin-top:10px">Recibe</div>
+     <div class="checks">
+      <label><input type="checkbox" data-r="maint" data-ai="${ai}" ${r.maint?"checked":""}> Mantenimiento de instalaciones</label>
+      <label><input type="checkbox" data-r="maqs" data-ai="${ai}" ${r.maqs?"checked":""}> Mantenimiento de máquinas</label>
+      <label><input type="checkbox" data-r="clean" data-ai="${ai}" ${r.clean?"checked":""}> Limpieza</label>
+      <label><input type="checkbox" data-r="all" data-ai="${ai}" ${r.all?"checked":""}> Copia de todo</label>
+     </div>
+     <div class="field" style="margin-top:8px"><label class="lbl" for="ak${ai}">Palabras clave (separadas por coma)</label><input type="text" id="ak${ai}" data-r="kw" data-ai="${ai}" value="${esc(r.kw||"")}" placeholder="ej: cartel, gráfica, pantalla"></div>
+     <div class="acts" style="margin-top:10px"><button class="btn sm" data-act="delarea" data-ai="${ai}">Quitar área</button></div></div>`;
+  });
+  h+=`<div class="card"><button class="btn pri" data-act="addarea">+ Agregar área transversal</button></div>`;
+  $("#main").innerHTML=h;
+}
+
+/* ---------- Render raíz ---------- */
+function render(){
+  $("#sedeLbl").textContent="Sede "+sedeName+" · quincenal";
+  $("#fecha").value=round.date;
+  document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===tab));
+  if(tab==="rec")renderRec();else if(tab==="inf")renderInf();else renderTra();
+  updateProgress();
+}
+
+/* ---------- Fotos ---------- */
+let photoRef=null;
+async function shrink(file,max,q){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});
+    const sc=Math.min(1,max/Math.max(img.width,img.height));
+    const c=document.createElement("canvas");c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(r,"image/jpeg",q));
+  }finally{URL.revokeObjectURL(url)}
+}
+function blobToDataURL(b){return new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)})}
+$("#photoIn").addEventListener("change",async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f||!photoRef)return;const ref=photoRef;
+  toast("Procesando foto…");
+  try{
+    let url;
+    if(assets){const b=await shrink(f,1280,.72);const r=await assets.upload(b);url=r.url}
+    else{const b=await shrink(f,640,.55);url=await blobToDataURL(b)}
+    const n=(it(ref.k).notes||[]).find(x=>x.id===ref.nid);if(!n){toast("La nota ya no existe");return}
+    n.ph=(n.ph||[]).concat(url);queueSave();rerenderRow(ref.k);toast("Foto agregada");
+  }catch(err){toast("No se pudo cargar la foto"+(err&&err.code?" ("+err.code+")":""))}
+});
+
+/* ---------- Dictado ---------- */
+function noteOf(k,nid){return (it(k).notes||[]).find(n=>n.id===nid)}
+function setupDictation(){
+  if(!dict)return;
+  dict.onPartial(({text})=>{if(!activeNote)return;const e=document.getElementById("live-"+activeNote.nid);if(e)e.textContent=text?"… "+text:""});
+  dict.onFinal(({text})=>{if(!activeNote)return;const n=noteOf(activeNote.k,activeNote.nid);if(!n)return;
+    const cur=n.txt||"";n.txt=cur?cur+text:text.replace(/^\s+/,"");
+    const ta=document.getElementById("obs-"+activeNote.nid);if(ta)ta.value=n.txt;queueSave()});
+  dict.onState(({state})=>{if(state==="idle"&&activeNote){const k=activeNote.k;const e=document.getElementById("live-"+activeNote.nid);if(e)e.textContent="";rerenderRow(k)}});
+}
+
+/* ---------- Compartir (WhatsApp, Gmail, etc. con fotos) ---------- */
+async function shareReport(aid){
+  const a=areas.find(x=>x.id===aid);if(!a)return;const r=areaReport(a);
+  try{
+    const files=[];
+    for(let i=0;i<r.photos.length&&i<8;i++){try{const res=await fetch(r.photos[i]);const b=await res.blob();files.push(new File([b],"foto-"+(i+1)+".jpg",{type:b.type||"image/jpeg"}))}catch(e){}}
+    const data={title:r.subj,text:r.body};
+    if(files.length&&navigator.canShare&&navigator.canShare({files}))data.files=files;
+    await navigator.share(data);
+  }catch(e){if(!e||e.name!=="AbortError")toast("No se pudo abrir el menú de compartir")}
+}
+
+/* ---------- CSV ---------- */
+function csvData(){
+  const rows=[["Sector","Espacio","Funcionamiento","Limpieza","Notas","Se deriva a","Fotos"]];
+  sectors.forEach(s=>s.i.forEach(i=>{const x=round.items[key(s.id,i.id)]||blank();
+    const tg=[...itemAreas(s,i,x)].map(id=>(areas.find(a=>a.id===id)||{}).name).filter(Boolean).join(" / ");
+    const notes=(x.notes||[]).map(n=>NT[n.t]+": "+(n.txt||"")).join(" | ");
+    const ph=(x.notes||[]).reduce((t,n)=>t+(n.ph||[]).length,0);
+    rows.push([s.n,i.n,x.f?FL[x.f]:"",x.l?LL[x.l]:"",notes,entries(x).length?tg:"",ph||""]);}));
+  return "﻿"+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(";")).join("\r\n");
+}
+
+/* ---------- Eventos ---------- */
+document.addEventListener("click",async e=>{
+  const tb=e.target.closest(".tabs button");if(tb){tab=tb.dataset.tab;if(tab!=="rec")edit=false;render();window.scrollTo({top:0});return}
+  const b=e.target.closest("[data-act]");if(!b)return;const act=b.dataset.act;const sid=b.dataset.s,k=b.dataset.k,nid=b.dataset.n;
+  if(act==="toggle"){open.has(sid)?open.delete(sid):open.add(sid);rerenderSector(sid)}
+  else if(act==="set"){const x=it(k),g=b.dataset.g,v=b.dataset.v;x[g]=x[g]===v?null:v;queueSave();rerenderRow(k)}
+  else if(act==="allok"){const s=secOf(sid);s.i.forEach(i=>{const x=it(key(s.id,i.id));if(!x.f)x.f="ok";if(!x.l)x.l="ok"});queueSave();rerenderSector(sid)}
+  else if(act==="addnote"){const x=it(k);const t=(x.l==="reg"||x.l==="dirty")&&!(x.f==="def"||x.f==="off")?"limp":"mant";
+    const n={id:uid(),t,txt:"",ph:[]};x.notes.push(n);queueSave();rerenderRow(k);const ta=document.getElementById("obs-"+n.id);if(ta)ta.focus()}
+  else if(act==="ntype"){const n=noteOf(k,nid);if(n){n.t=b.dataset.v;queueSave();rerenderRow(k)}}
+  else if(act==="delnote"){const x=it(k);x.notes=x.notes.filter(n=>n.id!==nid);if(dict&&dict.active&&dict.active()&&activeNote&&activeNote.nid===nid)dict.stop().catch(()=>{});queueSave();rerenderRow(k)}
+  else if(act==="photo"){photoRef={k,nid};$("#photoIn").click()}
+  else if(act==="delph"){const n=noteOf(k,nid);if(n){n.ph.splice(+b.dataset.p,1);queueSave();rerenderRow(k)}}
+  else if(act==="to"){const {s,i}=parseK(k),x=it(k),a=b.dataset.a;const eff=itemAreas(s,i,x);
+    if(eff.has(a)){x.add=x.add.filter(v=>v!==a);if(!x.rem.includes(a))x.rem.push(a)}
+    else{x.rem=x.rem.filter(v=>v!==a);if(!x.add.includes(a))x.add.push(a)}
+    queueSave();rerenderRow(k)}
+  else if(act==="mic"){
+    if(dict.active()){dict.stop().catch(()=>{});return}
+    activeNote={k,nid};
+    dict.start({language:"es"}).then(()=>rerenderRow(k)).catch(err=>{if(err&&err.code==="not_granted")toast("El dictado no fue permitido. Podés escribir la nota.");else if(err&&err.code!=="stopped"&&err.code!=="dismissed")toast("No se pudo iniciar el dictado")});
+  }
+  else if(act==="goinf"){tab="inf";render();window.scrollTo({top:0})}
+  else if(act==="close"){round.status=round.status==="closed"?"open":"closed";queueSave();render();toast(round.status==="closed"?"Recorrido cerrado":"Recorrido reabierto")}
+  else if(act==="csv"){if(!dl){toast("La descarga no está disponible aquí");return}
+    try{await dl.save({filename:"recorrido-"+round.date+".csv",data:csvData()})}catch(err){toast("Descarga cancelada")}}
+  else if(act==="copy"){const a=areas.find(x=>x.id===b.dataset.a),r=areaReport(a);
+    try{await navigator.clipboard.writeText(r.subj+"\n\n"+r.body);toast("Informe copiado")}catch(err){
+      const pre=b.closest(".card").querySelector("pre");if(pre){const rg=document.createRange();rg.selectNodeContents(pre);const s=getSelection();s.removeAllRanges();s.addRange(rg)}toast("Seleccionado: copialo con tu teclado")}}
+  else if(act==="share"){shareReport(b.dataset.a)}
+  else if(act==="new"){if(round.status!=="closed"&&stats().done>0&&!b.dataset.sure){b.dataset.sure=1;b.textContent="Hay un recorrido abierto. Tocá de nuevo para empezar otro";return}
+    await saveNow();round=newRound();open=new Set(sectors[0]?[sectors[0].id]:[]);activeNote=null;tab="rec";render();toast("Nuevo recorrido listo")}
+  else if(act==="openround"){const r=rounds.find(x=>x.id===b.dataset.id);if(r){round=r;tab="rec";edit=false;render()}}
+  else if(act==="addarea"){areas.push({id:"a"+uid(),name:"Nueva área",resp:"",email:"",rules:{}});saveAreas();renderTra()}
+  else if(act==="delarea"){const ai=+b.dataset.ai;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tocá de nuevo para quitar";return}
+    const id=areas[ai].id;areas.splice(ai,1);Object.values(round.items).forEach(x=>{x.add=(x.add||[]).filter(t=>t!==id);x.rem=(x.rem||[]).filter(t=>t!==id)});saveAreas();queueSave();renderTra()}
+  /* edición de estructura */
+  else if(act==="editon"){edit=true;render();window.scrollTo({top:0})}
+  else if(act==="editoff"){edit=false;render();window.scrollTo({top:0})}
+  else if(act==="smove"){mv(sectors,sectors.findIndex(s=>s.id===sid),+b.dataset.d);queueStruct();renderEdit()}
+  else if(act==="sdel"){if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tocá de nuevo para eliminar";return}
+    sectors=sectors.filter(s=>s.id!==sid);Object.keys(round.items).forEach(k2=>{if(k2.startsWith(sid+"|"))delete round.items[k2]});open.delete(sid);queueStruct();queueSave();renderEdit()}
+  else if(act==="imove"){const s=secOf(sid);mv(s.i,s.i.findIndex(i=>i.id===b.dataset.i),+b.dataset.d);queueStruct();renderEdit()}
+  else if(act==="idel"){const s=secOf(sid);s.i=s.i.filter(i=>i.id!==b.dataset.i);delete round.items[key(sid,b.dataset.i)];queueStruct();queueSave();renderEdit()}
+  else if(act==="iadd"){const inp=document.getElementById("ni-"+sid),v=inp.value.trim();if(!v){inp.focus();return}
+    secOf(sid).i.push({id:"i"+uid(),n:v});queueStruct();renderEdit();const n2=document.getElementById("ni-"+sid);if(n2)n2.focus()}
+  else if(act==="sadd"){const inp=document.getElementById("newsec"),v=inp.value.trim();if(!v){inp.focus();return}
+    const s={id:"s"+uid(),n:v.toUpperCase(),maq:0,i:[]};sectors.push(s);open.add(s.id);queueStruct();renderEdit();const n2=document.getElementById("ni-"+s.id);if(n2){n2.scrollIntoView({block:"center"});n2.focus()}}
+});
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Enter")return;const t=e.target;
+  if(t.dataset&&t.dataset.edit==="newitem"){e.preventDefault();const b=document.querySelector(`[data-act="iadd"][data-s="${t.dataset.s}"]`);if(b)b.click()}
+  else if(t.dataset&&t.dataset.edit==="newsec"){e.preventDefault();const b=document.querySelector('[data-act="sadd"]');if(b)b.click()}
+});
+document.addEventListener("input",e=>{
+  const t=e.target;
+  if(t.matches("textarea[data-n]")){const n=noteOf(t.dataset.k,t.dataset.n);if(n){n.txt=t.value;queueSave()}return}
+  if(t.dataset.edit==="sname"){const s=secOf(t.dataset.s);if(s){s.n=t.value;queueStruct()}return}
+  if(t.dataset.edit==="iname"){const s=secOf(t.dataset.s),i=s&&s.i.find(x=>x.id===t.dataset.i);if(i){i.n=t.value;queueStruct()}return}
+  if(t.id==="sedeIn"){sedeName=t.value||"Núñez";$("#sedeLbl").textContent="Sede "+sedeName+" · quincenal";saveAreas();return}
+  if(t.dataset.ai!==undefined){const a=areas[+t.dataset.ai];if(!a)return;
+    if(t.dataset.f)a[t.dataset.f]=t.value;
+    else if(t.dataset.r==="kw"){a.rules=a.rules||{};a.rules.kw=t.value}
+    saveAreas()}
+});
+document.addEventListener("change",e=>{
+  const t=e.target;
+  if(t.dataset.edit==="smaq"){const s=secOf(t.dataset.s);if(s){s.maq=t.checked?1:0;queueStruct()}return}
+  if(t.matches('input[type=checkbox][data-r]')){const a=areas[+t.dataset.ai];a.rules=a.rules||{};a.rules[t.dataset.r]=t.checked?1:0;saveAreas()}
+});
+$("#fecha").addEventListener("change",e=>{if(e.target.value){round.date=e.target.value;queueSave()}});
+
+/* ---------- Supabase: base de datos, fotos, dictado y descarga ---------- */
+const CFG=window.GD_CONFIG||{};
+const sb=(CFG.url&&CFG.key&&window.supabase)?window.supabase.createClient(CFG.url,CFG.key):null;
+function makeDb(){
+  const fail=e=>{if(e)throw e};
+  return{
+    doc(path){const [col,id]=path.split("/");return{
+      async get(){
+        if(col==="config"){const {data,error}=await sb.from("gd_config").select("data").eq("key",id).maybeSingle();fail(error);return{exists:!!data,data:()=>data&&data.data}}
+        const {data,error}=await sb.from("gd_rondas").select("data").eq("id",id).maybeSingle();fail(error);return{exists:!!data,data:()=>data&&data.data};
+      },
+      async set(obj){
+        const row=col==="config"?{key:id,data:obj,updated_at:new Date().toISOString()}:{id,data:obj,created:obj.created||Date.now(),updated_at:new Date().toISOString()};
+        const {error}=await sb.from(col==="config"?"gd_config":"gd_rondas").upsert(row);fail(error);
+      }};},
+    collection(col){return{async get(){
+      const {data,error}=await sb.from("gd_rondas").select("data").order("created",{ascending:false}).limit(60);fail(error);
+      return{docs:(data||[]).map(r=>({data:()=>r.data}))};}}}
+  };
+}
+function makeAssets(){return{async upload(blob){
+  const name=(crypto.randomUUID?crypto.randomUUID():uid()+uid())+".jpg";
+  const {error}=await sb.storage.from("recorrido-fotos").upload(name,blob,{contentType:"image/jpeg"});if(error)throw error;
+  return{url:sb.storage.from("recorrido-fotos").getPublicUrl(name).data.publicUrl};}}}
+function makeDl(){return{async save({filename,data}){
+  const b=new Blob([data],{type:"text/csv;charset=utf-8"}),u=URL.createObjectURL(b),a=document.createElement("a");
+  a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}}}
+function makeDict(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
+  let rec=null,st="idle";const P=[],F=[],S=[];const emit=(a,v)=>a.forEach(f=>f(v));
+  return{
+    active:()=>st!=="idle",
+    onPartial:f=>P.push(f),onFinal:f=>F.push(f),onState:f=>S.push(f),
+    start:()=>new Promise((res,rej)=>{
+      rec=new SR();rec.lang="es-AR";rec.interimResults=true;rec.continuous=true;let ok=false;
+      rec.onstart=()=>{ok=true;st="listening";emit(S,{state:st});res()};
+      rec.onresult=e=>{let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)emit(F,{text:" "+t});else interim+=t}emit(P,{text:interim})};
+      rec.onerror=ev=>{if(!ok)rej({code:ev.error==="not-allowed"||ev.error==="service-not-allowed"?"not_granted":"upstream_error"})};
+      rec.onend=()=>{st="idle";emit(P,{text:""});emit(S,{state:"idle"});if(!ok)rej({code:"stopped"})};
+      try{rec.start()}catch(e){rej({code:"upstream_error"})}}),
+    stop:()=>{try{rec&&rec.stop()}catch(e){}return Promise.resolve()}
+  };
+}
+
+/* ---------- Acceso y arranque ---------- */
+let started=false;
+function loginMsg(t){$("#loginMsg").textContent=t||""}
+async function start(){
+  if(started)return;started=true;
+  $("#login").hidden=true;$("#logout").hidden=false;
+  db=makeDb();assets=makeAssets();dict=makeDict();dl=makeDl();mcp=null;
+  setSave("Cargando…");
+  await loadAll();setupDictation();render();setSave("Guardado en la nube");
+}
+$("#loginForm").addEventListener("submit",async e=>{
+  e.preventDefault();loginMsg("Entrando…");
+  const {error}=await sb.auth.signInWithPassword({email:$("#lgMail").value.trim(),password:$("#lgPass").value});
+  if(error)loginMsg(error.message==="Invalid login credentials"?"Email o contraseña incorrectos.":error.message);
+});
+$("#lgUp").addEventListener("click",async()=>{
+  const email=$("#lgMail").value.trim(),password=$("#lgPass").value;
+  if(!email||password.length<6){loginMsg("Completá el email y una contraseña de 6 o más caracteres.");return}
+  loginMsg("Creando cuenta…");
+  const {data,error}=await sb.auth.signUp({email,password});
+  if(error){loginMsg(error.message);return}
+  if(!data.session)loginMsg("Cuenta creada. Revisá tu email para confirmarla y después entrá.");
+});
+$("#logout").addEventListener("click",async()=>{await sb.auth.signOut();location.reload()});
+(async function boot(){
+  if(!sb){$("#login").hidden=false;$("#loginForm").innerHTML="<h1>Falta configurar</h1><p>Completá la URL y la clave de Supabase en <b>config.js</b>.</p>";return}
+  sb.auth.onAuthStateChange((ev,sess)=>{if(sess)start()});
+  const {data}=await sb.auth.getSession();
+  if(data.session)start();else $("#login").hidden=false;
+})();
+</script>
+</body></html>
