@@ -34,3 +34,8 @@ on conflict (id) do nothing;
 drop policy if exists "fotos subir" on storage.objects;
 create policy "fotos subir" on storage.objects
   for insert to authenticated with check (bucket_id = 'recorrido-fotos');
+
+-- Permisos de la Data API (necesarios si el proyecto no los otorga automáticamente).
+-- La seguridad real la dan las reglas RLS de arriba: sin sesión iniciada no se lee ni se escribe nada.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.gd_config, public.gd_rondas to authenticated;
