@@ -93,6 +93,8 @@ a{color:var(--accent)}
 .seg button.sel[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 .note{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);display:flex;flex-direction:column;gap:8px}
 .note textarea{background:var(--surface)}
+.note.t-mant{border-left:4px solid #3b6bff}.note.t-limp{border-left:4px solid #1fa971}
+.ntag{font:700 12px var(--font-b);letter-spacing:.04em}.note.t-mant .ntag{color:#5b86ff}.note.t-limp .ntag{color:#2fc388}
 .dest{font-size:12px;color:var(--muted)}
 .erow{display:flex;gap:6px;align-items:center;margin-top:6px}
 .erow input[type=text]{flex:1;min-width:0;font:14px var(--font-b);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:8px}
@@ -214,14 +216,15 @@ function normRound(r){
 }
 
 /* ---------- Derivación: cada entrada (falla, limpieza, nota) viaja según su tipo ---------- */
-function areasFor(sec,name,type){
-  const out=new Set(),txt=(name+" "+sec.n).toLowerCase();
+const norm=t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+function areasFor(sec,name,type,extra){
+  const out=new Set(),txt=norm(name+" "+sec.n+" "+(extra||""));
   areas.forEach(a=>{const r=a.rules||{};
     if(r.all)out.add(a.id);
     if(type==="mant"&&r.maint&&!sec.maq)out.add(a.id);
     if(type==="mant"&&r.maqs&&sec.maq)out.add(a.id);
     if(type==="limp"&&r.clean)out.add(a.id);
-    if(r.kw&&String(r.kw).split(",").map(s=>s.trim().toLowerCase()).filter(Boolean).some(k=>txt.includes(k)))out.add(a.id);
+    if(r.kw&&String(r.kw).split(",").map(s=>norm(s).trim()).filter(Boolean).some(k=>txt.includes(k)))out.add(a.id);
   });
   return out;
 }
@@ -239,8 +242,8 @@ function entries(x){
   });
   return e;
 }
-function entryAreas(s,i,x,e){return adjust(areasFor(s,i.n,e.type),x)}
-function itemAreas(s,i,x){const u=new Set();entries(x).forEach(e=>areasFor(s,i.n,e.type).forEach(a=>u.add(a)));return adjust(u,x)}
+function entryAreas(s,i,x,e){return adjust(areasFor(s,i.n,e.type,e.note&&e.note.txt),x)}
+function itemAreas(s,i,x){const u=new Set();entries(x).forEach(e=>areasFor(s,i.n,e.type,e.note&&e.note.txt).forEach(a=>u.add(a)));return adjust(u,x)}
 
 /* ---------- Persistencia (Supabase) ---------- */
 function setSave(t){$("#saveTxt").textContent=t}
@@ -350,20 +353,22 @@ function rowHTML(s,i){
   const hasE=entries(x).length>0;
   return `<div class="row" data-k="${esc(k)}">
     ${isAdmin&&renKey===k?`<div class="erow"><input type="text" id="rn-${esc(k)}" aria-label="Nombre del espacio" value="${esc(i.n)}" data-edit="irn" data-k="${esc(k)}"><button class="btn sm pri" data-act="irnok" data-k="${esc(k)}">Guardar</button><button class="btn sm" data-act="irncancel" data-k="${esc(k)}">Cancelar</button></div>`
-    :`<div class="rn"><span>${esc(i.n)}</span><span class="acts" style="margin:0">${isAdmin?`<button class="btn sm" data-act="irn" data-k="${esc(k)}" aria-label="Renombrar espacio">✎</button><button class="btn sm" data-act="irdel" data-k="${esc(k)}" aria-label="Eliminar espacio">✕</button>`:""}<button class="btn sm" data-act="addnote" data-k="${esc(k)}">+ Nota / foto</button></span></div>`}
+    :`<div class="rn"><span>${esc(i.n)}</span><span class="acts" style="margin:0">${isAdmin?`<button class="btn sm" data-act="irn" data-k="${esc(k)}" aria-label="Renombrar espacio">✎</button><button class="btn sm" data-act="irdel" data-k="${esc(k)}" aria-label="Eliminar espacio">✕</button>`:""}</span></div>`}
     <div class="grid2">
       <div><div class="lbl">Funcionamiento</div>${seg("f",[["ok","Bien","ok"],["def","Mal","reg"],["off","Fuera","bad"]],x.f)}</div>
       <div><div class="lbl">Limpieza</div>${seg("l",[["ok","Limpio","ok"],["reg","Malo","reg"],["dirty","Sucio","bad"]],x.l)}</div>
     </div>
     ${(x.notes||[]).map(n=>noteHTML(s,i,k,x,n)).join("")}
+    <div class="acts" style="margin-top:8px"><button class="btn sm" data-act="addnote" data-t="mant" data-k="${esc(k)}">🔧 + Nota de Mantenimiento</button><button class="btn sm" data-act="addnote" data-t="limp" data-k="${esc(k)}">🧹 + Nota de Limpieza</button></div>
     ${hasE?chipsHTML(s,i,k,x):""}</div>`;
 }
 function noteHTML(s,i,k,x,n){
   const listening=dict&&activeNote&&activeNote.nid===n.id&&dict.active&&dict.active();
-  const dest=[...adjust(areasFor(s,i.n,n.t),x)].map(id=>(areas.find(a=>a.id===id)||{}).name).filter(Boolean);
+  const dest=[...adjust(areasFor(s,i.n,n.t,n.txt),x)].map(id=>(areas.find(a=>a.id===id)||{}).name).filter(Boolean);
   const tb=(v,t)=>`<button class="sel" data-act="ntype" data-k="${esc(k)}" data-n="${n.id}" data-v="${v}" aria-pressed="${n.t===v}">${t}</button>`;
-  return `<div class="note" data-n="${n.id}">
-    <div class="lbl">Esta nota es de</div>
+  return `<div class="note t-${n.t}" data-n="${n.id}">
+    <div class="ntag">${n.t==="limp"?"🧹 NOTA DE LIMPIEZA":"🔧 NOTA DE MANTENIMIENTO"}</div>
+    <div class="lbl">Cambiar tipo de nota</div>
     <div class="seg">${tb("mant","🔧 Mantenimiento")}${tb("limp","🧹 Limpieza")}</div>
     <textarea id="obs-${n.id}" data-k="${esc(k)}" data-n="${n.id}" placeholder="Qué pasa (podés dictarlo con el micrófono)">${esc(n.txt)}</textarea>
     <div class="acts">
@@ -476,8 +481,8 @@ function renderInf(){
     ${r.count?`<pre class="rep">${esc(r.body)}</pre>
     <div class="acts">${r.photos.length&&navigator.share?`<button class="btn pri" data-act="prep" data-a="${esc(a.id)}">📷 Preparar fotos (${r.photos.length})</button>`:""}
     <button class="btn" data-act="copy" data-a="${esc(a.id)}">Copiar informe</button>
-    ${mail?`<a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="mailto:${esc(a.email)}?subject=${encodeURIComponent(r.subj)}&body=${encodeURIComponent(r.body)}" target="_blank" rel="noopener">Abrir en mi correo</a>`:""}${wl?`<a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="${esc(wl)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`:""}</div>
-    <div class="live" id="ph-${esc(a.id)}" style="font-style:normal">${r.photos.length?(navigator.share?r.photos.length+" foto(s). Tocá “Preparar fotos” y después enviá cada tanda por WhatsApp. Cada foto lleva escrito el sector y el espacio.":r.photos.length+" foto(s): desde la compu, descargá el Excel con fotos."):""}</div>`:`<div class="hint">Nada para enviar a esta área.</div>`}</div>`;
+    ${mail&&r.photos.length?`<button class="btn pri" data-act="eml" data-a="${esc(a.id)}">✉ Correo con ${r.photos.length} fotos adjuntas</button>`:""}${mail?`<a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="mailto:${esc(a.email)}?subject=${encodeURIComponent(r.subj)}&body=${encodeURIComponent(r.body)}" target="_blank" rel="noopener">Abrir correo (sin fotos)</a>`:""}${wl?`<a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="${esc(wl)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`:""}</div>
+    <div class="live" id="ph-${esc(a.id)}" style="font-style:normal">${r.photos.length?(navigator.share?r.photos.length+" foto(s). Tocá “Preparar fotos” y después enviá cada tanda por WhatsApp. Cada foto lleva escrito el sector y el espacio.":r.photos.length+" foto(s): “Correo con fotos adjuntas” baja un borrador que se abre en Outlook con todas las fotos, o bajá el Excel con fotos."):""}</div>`:`<div class="hint">Nada para enviar a esta área.</div>`}</div>`;
   });
   const prev=rounds.filter(r=>r.id!==round.id);
   h+=`<h2>Recorridos</h2><div class="card"><button class="btn" data-act="new">Empezar nuevo recorrido</button>`+
@@ -684,6 +689,34 @@ async function sendBatch(aid,start,btn){
   catch(e){if(!e||e.name!=="AbortError")toast("No se pudo abrir el menú de compartir")}
 }
 
+/* ---------- Correo con fotos adjuntas (.eml) ---------- */
+async function b64Blob(blob){const u=new Uint8Array(await blob.arrayBuffer());let bin="";for(let i=0;i<u.length;i+=0x8000)bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(bin).replace(/.{76}/g,"$&\r\n")}
+const asciiName=t=>String(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9 ._-]/g," ").replace(/\s+/g," ").trim().slice(0,80);
+const encWord=t=>{const ch=[...t],out=[];for(let i=0;i<ch.length;i+=10)out.push("=?UTF-8?B?"+btoa(unescape(encodeURIComponent(ch.slice(i,i+10).join(""))))+"?=");return out.join("\r\n ")};
+async function exportEml(aid,btn){
+  const a=areas.find(x=>x.id===aid);if(!a||!dl)return;const r=areaReport(a),old=btn.textContent;btn.disabled=true;
+  try{
+    let files=prepared[aid];
+    if(!files||files.length!==r.photos.length){
+      files=[];let fail=0;
+      for(let i=0;i<r.photos.length;i++){btn.textContent="Preparando foto "+(i+1)+" de "+r.photos.length+"…";const p=r.photos[i];
+        try{const bl=await stampPhoto(p);files.push(new File([bl],asciiName((i+1)+" "+p.sector+" - "+p.space+" - "+p.type)+".jpg",{type:"image/jpeg"}))}catch(e){fail++}}
+      if(fail)toast(fail+" foto(s) no se pudieron leer");
+      prepared[aid]=files;
+    }
+    btn.textContent="Armando correo…";
+    const bd="gdr"+uid(),nl="\r\n";
+    let m="X-Unsent: 1"+nl+"To: "+a.email+nl+"Subject: "+encWord(r.subj)+nl+"MIME-Version: 1.0"+nl+"Content-Type: multipart/mixed; boundary=\""+bd+"\""+nl+nl;
+    m+="--"+bd+nl+"Content-Type: text/plain; charset=UTF-8"+nl+"Content-Transfer-Encoding: base64"+nl+nl+await b64Blob(new Blob([r.body.replace(/\n/g,"\r\n")]))+nl;
+    for(const f of files){m+="--"+bd+nl+"Content-Type: image/jpeg; name=\""+f.name+"\""+nl+"Content-Transfer-Encoding: base64"+nl+"Content-Disposition: attachment; filename=\""+f.name+"\""+nl+nl+await b64Blob(f)+nl}
+    m+="--"+bd+"--"+nl;
+    await dl.save({filename:asciiName("Recorrido "+sedeName+" "+round.date+" "+a.name)+".eml",data:new Blob([m],{type:"message/rfc822"})});
+    logEv("informe","Armó el correo con "+files.length+" fotos para "+a.name);
+    toast("Abrí el archivo descargado: se abre en tu correo con las fotos adjuntas");
+  }catch(e){console.warn(e);toast("No se pudo armar el correo")}
+  btn.disabled=false;btn.textContent=old;
+}
+
 /* ---------- Excel con fotos ---------- */
 const XF=argb=>({type:"pattern",pattern:"solid",fgColor:{argb}});
 const XOK=XF("FFE1F3E8"),XWARN=XF("FFFDF0D5"),XBAD=XF("FFFBE3E3");
@@ -747,7 +780,7 @@ document.addEventListener("click",async e=>{
   if(act==="toggle"){open.has(sid)?open.delete(sid):open.add(sid);rerenderSector(sid)}
   else if(act==="set"){const x=it(k),g=b.dataset.g,v=b.dataset.v;x[g]=x[g]===v?null:v;logEv("marca",lbl(k)+" · "+(g==="f"?"Funcionamiento":"Limpieza")+": "+(x[g]?(g==="f"?FL:LL)[x[g]]:"sin marca"),secName(k));queueSave();rerenderRow(k)}
   else if(act==="allok"){const s=secOf(sid);s.i.forEach(i=>{const x=it(key(s.id,i.id));if(!x.f)x.f="ok";if(!x.l)x.l="ok"});logEv("sector","Marcó lo pendiente como OK y limpio en "+secOf(sid).n,secOf(sid).n);queueSave();rerenderSector(sid)}
-  else if(act==="addnote"){const x=it(k);const t=(x.l==="reg"||x.l==="dirty")&&!(x.f==="def"||x.f==="off")?"limp":"mant";
+  else if(act==="addnote"){const x=it(k);const t=b.dataset.t==="limp"?"limp":"mant";
     const n={id:uid(),t,txt:"",ph:[]};x.notes.push(n);logEv("nota","Agregó una nota de "+NT[t]+" en "+lbl(k),secName(k));queueSave();rerenderRow(k);const ta=document.getElementById("obs-"+n.id);if(ta)ta.focus()}
   else if(act==="ntype"){const n=noteOf(k,nid);if(n){n.t=b.dataset.v;logEv("nota","Cambió el tipo de nota a "+NT[n.t]+" en "+lbl(k),secName(k));queueSave();rerenderRow(k)}}
   else if(act==="delnote"){const x=it(k);x.notes=x.notes.filter(n=>n.id!==nid);logEv("nota","Quitó una nota en "+lbl(k),secName(k));if(dict&&dict.active&&dict.active()&&activeNote&&activeNote.nid===nid)dict.stop().catch(()=>{});queueSave();rerenderRow(k)}
@@ -770,6 +803,7 @@ document.addEventListener("click",async e=>{
   else if(act==="copy"){const a=areas.find(x=>x.id===b.dataset.a),r=areaReport(a);
     try{await navigator.clipboard.writeText(r.subj+"\n\n"+r.body);toast("Informe copiado")}catch(err){
       const pre=b.closest(".card").querySelector("pre");if(pre){const rg=document.createRange();rg.selectNodeContents(pre);const s=getSelection();s.removeAllRanges();s.addRange(rg)}toast("Seleccionado: copialo con tu teclado")}}
+  else if(act==="eml"){exportEml(b.dataset.a,b)}
   else if(act==="prep"){prepPhotos(b.dataset.a,b)}
   else if(act==="sendb"){sendBatch(b.dataset.a,+b.dataset.b,b)}
   else if(act==="new"){if(round.status!=="closed"&&stats().done>0&&!b.dataset.sure){b.dataset.sure=1;b.textContent="Hay un recorrido abierto. Tocá de nuevo para empezar otro";return}
