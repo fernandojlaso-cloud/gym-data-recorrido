@@ -228,7 +228,13 @@ function entries(x){
   const e=[];
   if(x.f==="off"||x.f==="def")e.push({kind:"f",type:"mant",sev:x.f==="off"?0:1,text:"Funcionamiento: "+FL[x.f]});
   if(x.l==="reg"||x.l==="dirty")e.push({kind:"l",type:"limp",sev:2,text:"Limpieza: "+LL[x.l]});
-  (x.notes||[]).forEach(n=>e.push({kind:"n",type:n.t,sev:3,text:"["+NT[n.t]+"] "+((n.txt||"").replace(/\s+/g," ").trim()||"(sin texto)"),note:n}));
+  (x.notes||[]).forEach(n=>{
+    const t=(n.txt||"").replace(/\s+/g," ").trim(),hasPh=(n.ph||[]).length>0;
+    if(t||hasPh){e.push({kind:"n",type:n.t,sev:3,text:"["+NT[n.t]+"] "+(t||"Ver foto adjunta"),note:n});return}
+    /* nota vacía: no se informa "sin texto"; se informa el estado real, o que falta calificar */
+    const miss=[];if(!x.f)miss.push("Funcionamiento");if(!x.l)miss.push("Limpieza");
+    if(miss.length&&!e.some(z=>z.kind==="q"))e.push({kind:"q",type:n.t,sev:2.5,text:"Sin calificar: falta marcar "+miss.join(" y ")});
+  });
   return e;
 }
 function entryAreas(s,i,x,e){return adjust(areasFor(s,i.n,e.type),x)}
@@ -696,9 +702,9 @@ async function exportXlsx(btn){
     sectors.forEach(s=>s.i.forEach(i=>{
       const x=round.items[key(s.id,i.id)]||blank();
       const tg=entries(x).length?[...itemAreas(s,i,x)].map(id=>(areas.find(a=>a.id===id)||{}).name).filter(Boolean).join(" / "):"";
-      const notes=(x.notes||[]).map(n=>NT[n.t]+": "+(n.txt||"")).join("\n");
+      const notes=(x.notes||[]).filter(n=>(n.txt||"").trim()||(n.ph||[]).length).map(n=>NT[n.t]+": "+((n.txt||"").trim()||"(ver foto)")).join("\n");
       const np=(x.notes||[]).reduce((t,n)=>t+(n.ph||[]).length,0);
-      const row=ws.addRow([s.n,i.n,x.f?FL[x.f]:"",x.l?LL[x.l]:"",notes,tg,np||""]);
+      const row=ws.addRow([s.n,i.n,x.f?FL[x.f]:"Sin calificar",x.l?LL[x.l]:"Sin calificar",notes,tg,np||""]);
       row.alignment={vertical:"top",wrapText:true};
       if(x.f)row.getCell(3).fill=x.f==="ok"?XOK:x.f==="def"?XWARN:XBAD;
       if(x.l)row.getCell(4).fill=x.l==="ok"?XOK:x.l==="reg"?XWARN:XBAD;
