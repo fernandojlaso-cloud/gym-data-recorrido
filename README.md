@@ -9,3 +9,15 @@ Sitio estático (HTML + supabase-js), sin build.
 2. Completar `config.js` con la URL del proyecto y la publishable (anon) key.
 3. En Supabase → Authentication, crear tu usuario (o usar "Crear cuenta" en la app) y después desactivar los registros abiertos.
 4. Desplegar en Vercel como proyecto estático (Framework: Other, sin comando de build).
+
+## Perfiles y permisos
+
+- La primera cuenta que se crea queda como **dirección** (ve y edita todo). Las demás quedan **pendientes** hasta que la dirección las apruebe en la pestaña **Equipo**.
+- En **Equipo** se asigna rol, cargo y sectores. Hay armado rápido para *Coordinadora de pileta* (PILETA + VESTUARIO NIÑAS/NIÑOS) y *Coordinadora de servicio* (el resto). Los sectores son editables por persona.
+- Los permisos se aplican en la base (RLS): una coordinadora no puede leer ni escribir sectores que no tiene asignados.
+- La pestaña **Registro** muestra la actividad de cada perfil (la dirección ve todos y puede bajarlo a Excel).
+- Si ya tenías el schema cargado, volvé a correr `supabase/schema.sql` completo: es idempotente y migra los recorridos anteriores.
+
+## Informe
+
+El informe se baja en **Excel** (hoja Recorrido + hoja Fotos con cada foto rotulada con sector, espacio y tipo). Para WhatsApp, "Preparar fotos" estampa el rótulo en cada imagen y las envía en tandas de 10 (límite del navegador).
