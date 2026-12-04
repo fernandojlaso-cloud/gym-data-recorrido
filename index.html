@@ -49,6 +49,8 @@ h2{font:600 16px var(--font-d);margin:18px 0 8px}
 .sbtools{display:flex;gap:8px;padding:8px 14px;background:var(--surface2);flex-wrap:wrap}
 .row{padding:11px 14px;border-top:1px solid var(--line)} .row:first-of-type{border-top:0}
 .row .rn{font-weight:500;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.row .rn>span:first-child{min-width:0;overflow-wrap:anywhere}
+.row .rn .acts{flex-wrap:wrap;justify-content:flex-end;flex-shrink:0}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 @media (max-width:460px){.grid2{grid-template-columns:1fr}}
 .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:3px}
@@ -180,7 +182,7 @@ const DEFAULT_AREAS=[
 /* ---------- Estado ---------- */
 const clone=o=>JSON.parse(JSON.stringify(o));
 const buildDefault=()=>DEF_SECTORS.map((s,si)=>({id:"s"+si,n:s.n,maq:s.maq?1:0,i:s.i.map((n,ii)=>({id:"i"+ii,n}))}));
-let assets=null, dict=null, dl=null, me=null, isAdmin=false, fullSectors=null, perfiles=[], logRows=[], logFilter={user:"",date:""}, lastSaved={}, logQ=[], logT=null;
+let renKey=null, assets=null, dict=null, dl=null, me=null, isAdmin=false, fullSectors=null, perfiles=[], logRows=[], logFilter={user:"",date:""}, lastSaved={}, logQ=[], logT=null;
 let areas=clone(DEFAULT_AREAS), sectors=buildDefault();
 let round=null, rounds=[], tab="rec", open=new Set(), activeNote=null, saveT=null, structT=null, sedeName="Núñez", edit=false;
 const NT={mant:"Mantenimiento",limp:"Limpieza"};
@@ -256,7 +258,7 @@ async function saveNow(){
     const by=bySector(round);
     const prev=Object.keys(lastSaved).filter(k=>k.startsWith(round.id+"|")).map(k=>k.split("|")[1]);
     for(const sid of new Set([...Object.keys(by),...prev])){
-      if(!secOf(sid))continue;
+      if(!secOf(sid)){const lk0=round.id+"|"+sid;if(lastSaved[lk0]!==undefined){const {error:er}=await sb.from("gd_items").delete().eq("id",lk0);if(er)throw er;delete lastSaved[lk0]}continue}
       const js=JSON.stringify(by[sid]||{}),lk=round.id+"|"+sid;
       if(lastSaved[lk]===js)continue;
       const {error}=await sb.from("gd_items").upsert({id:lk,round_id:round.id,sector_id:sid,data:{items:by[sid]||{}},updated_by:me.user_id,updated_at:new Date().toISOString()});
@@ -335,14 +337,20 @@ function sectorHTML(s){
 }
 function sectorBody(s){
   return `<div class="sbtools"><button class="btn sm" data-act="allok" data-s="${esc(s.id)}">Marcar lo pendiente como OK y limpio</button></div>`+
-    (s.i.length?s.i.map(i=>rowHTML(s,i)).join(""):`<div class="empty">Este sector no tiene espacios. Agregalos desde “Editar sectores y espacios”.</div>`);
+    (s.i.length?s.i.map(i=>rowHTML(s,i)).join(""):`<div class="empty">Este sector no tiene espacios.${isAdmin?" Agregá el primero abajo.":""}</div>`)+
+    (isAdmin?`<div class="sbtools" style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px">
+      <div class="lbl">Agregar espacio a ${esc(s.n)}</div>
+      <div class="erow"><input type="text" id="ni-${esc(s.id)}" data-edit="newitem" data-s="${esc(s.id)}" placeholder="Nuevo espacio (ej: Luminarias)"><button class="btn sm pri" data-act="isadd" data-s="${esc(s.id)}">Agregar</button></div>
+      <div class="lbl" style="margin-top:10px">Nombre del sector</div>
+      <div class="erow"><input type="text" aria-label="Nombre del sector" data-edit="sname" data-s="${esc(s.id)}" value="${esc(s.n)}"><button class="btn sm" data-act="ssdel" data-s="${esc(s.id)}">Eliminar sector</button></div></div>`:"");
 }
 function rowHTML(s,i){
   const k=key(s.id,i.id),x=round.items[k]||blank();
   const seg=(grp,opts,cur)=>`<div class="seg" role="group">`+opts.map(([v,t,c])=>`<button class="${c}" data-act="set" data-g="${grp}" data-v="${v}" data-k="${esc(k)}" aria-pressed="${cur===v}">${t}</button>`).join("")+`</div>`;
   const hasE=entries(x).length>0;
   return `<div class="row" data-k="${esc(k)}">
-    <div class="rn"><span>${esc(i.n)}</span><button class="btn sm" data-act="addnote" data-k="${esc(k)}">+ Nota / foto</button></div>
+    ${isAdmin&&renKey===k?`<div class="erow"><input type="text" id="rn-${esc(k)}" aria-label="Nombre del espacio" value="${esc(i.n)}" data-edit="irn" data-k="${esc(k)}"><button class="btn sm pri" data-act="irnok" data-k="${esc(k)}">Guardar</button><button class="btn sm" data-act="irncancel" data-k="${esc(k)}">Cancelar</button></div>`
+    :`<div class="rn"><span>${esc(i.n)}</span><span class="acts" style="margin:0">${isAdmin?`<button class="btn sm" data-act="irn" data-k="${esc(k)}" aria-label="Renombrar espacio">✎</button><button class="btn sm" data-act="irdel" data-k="${esc(k)}" aria-label="Eliminar espacio">✕</button>`:""}<button class="btn sm" data-act="addnote" data-k="${esc(k)}">+ Nota / foto</button></span></div>`}
     <div class="grid2">
       <div><div class="lbl">Funcionamiento</div>${seg("f",[["ok","Bien","ok"],["def","Mal","reg"],["off","Fuera","bad"]],x.f)}</div>
       <div><div class="lbl">Limpieza</div>${seg("l",[["ok","Limpio","ok"],["reg","Malo","reg"],["dirty","Sucio","bad"]],x.l)}</div>
@@ -375,7 +383,7 @@ function renderRec(){
   if(round.noOpen){$("#main").innerHTML=`<div class="card"><b>No hay un recorrido abierto.</b><p class="hint" style="color:var(--muted);text-shadow:none">La dirección todavía no inició el recorrido de esta quincena. Cuando lo haga, tocá “↻ Actualizar”.</p></div>`;updateProgress();return}
   if(edit&&isAdmin){renderEdit();return}
   $("#main").innerHTML=`${isAdmin?`<div class="acts" style="margin:12px 0 0"><button class="btn" data-act="editon">✎ Editar sectores y espacios</button></div>`:""}
-  <p class="hint">Recorrido quincenal. En cada espacio marcá cómo funciona y cómo está la limpieza. Si hay algo para reportar, agregá una nota o foto y elegí si es de Mantenimiento o de Limpieza: así llega al área correcta.</p>`+sectors.map(sectorHTML).join("")+
+  <p class="hint">Recorrido quincenal. En cada espacio marcá cómo funciona y cómo está la limpieza. Si hay algo para reportar, agregá una nota o foto y elegí si es de Mantenimiento o de Limpieza: así llega al área correcta.</p>`+sectors.map(sectorHTML).join("")+(isAdmin?`<div class="card"><div class="lbl">Nuevo sector</div><div class="erow"><input type="text" id="newsec" data-edit="newsec" placeholder="Nombre del sector (ej: Salón 3)"><button class="btn sm pri" data-act="sadd">Agregar</button></div></div>`:"")+
    `<div class="card">${isAdmin?`<button class="btn pri" data-act="goinf" style="width:100%">Terminar recorrido y armar informes</button>`:`<button class="btn pri" data-act="finish" style="width:100%">Terminé mi recorrido</button>`}</div>`;
   updateProgress();
 }
@@ -773,6 +781,20 @@ document.addEventListener("click",async e=>{
   else if(act==="preset"){const pil=b.dataset.p==="pileta";
     const ok=await savePerfil(b.dataset.u,{rol:"coord",cargo:pil?"Coordinadora de pileta":"Coordinadora de servicio",sectores:allSectors().filter(x=>isPileta(x)===pil).map(x=>x.id)});
     if(ok){renderEq();toast("Perfil aplicado")}}
+  else if(act==="irn"){renKey=b.dataset.k;rerenderRow(renKey);const el=document.getElementById("rn-"+renKey);if(el){el.focus();el.select()}}
+  else if(act==="irncancel"){const k0=renKey;renKey=null;rerenderRow(k0)}
+  else if(act==="irnok"){const k0=b.dataset.k,{s,i}=parseK(k0),el=document.getElementById("rn-"+k0),v=el?el.value.trim():"";
+    if(!v){el&&el.focus();return}
+    if(i&&v!==i.n){logEv("estructura","Renombró el espacio "+i.n+" a "+v+" en "+s.n,s.n);i.n=v;queueStruct()}
+    renKey=null;rerenderRow(k0);toast("Espacio actualizado")}
+  else if(act==="irdel"){const {s,i}=parseK(b.dataset.k);if(!s||!i)return;
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent="¿Borrar?";setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent="✕"}},3500);return}
+    logEv("estructura","Eliminó el espacio "+i.n+" de "+s.n,s.n);s.i=s.i.filter(z=>z.id!==i.id);delete round.items[b.dataset.k];queueStruct();queueSave();rerenderSector(s.id);toast("Espacio eliminado")}
+  else if(act==="isadd"){const sid2=b.dataset.s,inp=document.getElementById("ni-"+sid2),v=inp?inp.value.trim():"",s=secOf(sid2);if(!v||!s){inp&&inp.focus();return}
+    s.i.push({id:"i"+uid(),n:v});logEv("estructura","Agregó el espacio "+v+" en "+s.n,s.n);queueStruct();rerenderSector(sid2);const n2=document.getElementById("ni-"+sid2);if(n2)n2.focus()}
+  else if(act==="ssdel"){const sid2=b.dataset.s,s=secOf(sid2);if(!s)return;
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tocá de nuevo: se borra con todos sus espacios";return}
+    logEv("estructura","Eliminó el sector "+s.n,s.n);sectors=sectors.filter(z=>z.id!==sid2);Object.keys(round.items).forEach(k2=>{if(k2.startsWith(sid2+"|"))delete round.items[k2]});open.delete(sid2);queueStruct();queueSave();render();toast("Sector eliminado")}
   /* edición de estructura */
   else if(act==="editon"){edit=true;render();window.scrollTo({top:0})}
   else if(act==="editoff"){edit=false;render();window.scrollTo({top:0})}
@@ -784,17 +806,18 @@ document.addEventListener("click",async e=>{
   else if(act==="iadd"){const inp=document.getElementById("ni-"+sid),v=inp.value.trim();if(!v){inp.focus();return}
     secOf(sid).i.push({id:"i"+uid(),n:v});logEv("estructura","Agregó el espacio "+v+" en "+secOf(sid).n,secOf(sid).n);queueStruct();renderEdit();const n2=document.getElementById("ni-"+sid);if(n2)n2.focus()}
   else if(act==="sadd"){const inp=document.getElementById("newsec"),v=inp.value.trim();if(!v){inp.focus();return}
-    const s={id:"s"+uid(),n:v.toUpperCase(),maq:0,i:[]};sectors.push(s);logEv("estructura","Agregó el sector "+s.n,s.n);open.add(s.id);queueStruct();renderEdit();const n2=document.getElementById("ni-"+s.id);if(n2){n2.scrollIntoView({block:"center"});n2.focus()}}
+    const s={id:"s"+uid(),n:v.toUpperCase(),maq:0,i:[]};sectors.push(s);logEv("estructura","Agregó el sector "+s.n,s.n);open.add(s.id);queueStruct();if(edit)renderEdit();else render();const n2=document.getElementById("ni-"+s.id);if(n2){n2.scrollIntoView({block:"center"});n2.focus()}}
 });
 document.addEventListener("keydown",e=>{
   if(e.key!=="Enter")return;const t=e.target;
-  if(t.dataset&&t.dataset.edit==="newitem"){e.preventDefault();const b=document.querySelector(`[data-act="iadd"][data-s="${t.dataset.s}"]`);if(b)b.click()}
+  if(t.dataset&&t.dataset.edit==="newitem"){e.preventDefault();const b=document.querySelector(`[data-act="iadd"][data-s="${t.dataset.s}"],[data-act="isadd"][data-s="${t.dataset.s}"]`);if(b)b.click()}
+  else if(t.dataset&&t.dataset.edit==="irn"){e.preventDefault();const b=document.querySelector(`[data-act="irnok"][data-k="${CSS.escape(t.dataset.k)}"]`);if(b)b.click()}
   else if(t.dataset&&t.dataset.edit==="newsec"){e.preventDefault();const b=document.querySelector('[data-act="sadd"]');if(b)b.click()}
 });
 document.addEventListener("input",e=>{
   const t=e.target;
   if(t.matches("textarea[data-n]")){const n=noteOf(t.dataset.k,t.dataset.n);if(n){n.txt=t.value;queueSave()}return}
-  if(t.dataset.edit==="sname"){const s=secOf(t.dataset.s);if(s){s.n=t.value;queueStruct()}return}
+  if(t.dataset.edit==="sname"){const s=secOf(t.dataset.s);if(s){s.n=t.value;queueStruct();const nm=document.querySelector(`.sector[data-s="${t.dataset.s}"] .sh .nm`);if(nm)nm.textContent=t.value}return}
   if(t.dataset.edit==="iname"){const s=secOf(t.dataset.s),i=s&&s.i.find(x=>x.id===t.dataset.i);if(i){i.n=t.value;queueStruct()}return}
   if(t.id==="sedeIn"){sedeName=t.value||"Núñez";$("#sedeLbl").textContent="Sede "+sedeName+" · quincenal";saveAreas();return}
   if(t.dataset.ai!==undefined){const a=areas[+t.dataset.ai];if(!a)return;
