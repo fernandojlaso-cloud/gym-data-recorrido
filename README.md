@@ -26,6 +26,11 @@ El informe se baja en **Excel** (hoja Recorrido + hoja Fotos con cada foto rotul
 
 - La app es multi-gimnasio: cada gimnasio tiene sus propios sectores, áreas, perfiles, recorridos y registro, y no ve los de otro (se aplica en la base con RLS).
 - Para entrar se piden **email, contraseña y gimnasio** (el nombre; no importan tildes ni mayúsculas).
-- **Gimnasio nuevo:** en el acceso, “Mi gimnasio no está: crear gimnasio nuevo”. Quien lo crea queda como dirección y carga los sectores y espacios **una sola vez**: subiendo un Excel (columnas Sector y Espacio, hay plantilla descargable), a mano, o con el modelo de Megatlon Núñez.
+- **Gimnasio nuevo:** solo lo da de alta el director (`director.gymdata@gmail.com`, tabla `gd_superadmins`) desde la pestaña **Gimnasios**. Ahí crea el gimnasio y carga sus sectores y espacios **una sola vez**: subiendo un Excel (columnas Sector y Espacio, hay plantilla descargable), a mano, o con el modelo de Megatlon Núñez. Desde la misma pestaña entra a cualquier gimnasio. Nadie más puede crear gimnasios (ni llamando a la API directamente).
+- **Aislamiento:** cada cuenta pertenece a un solo gimnasio y no puede ver ni escribir en otro. La cuenta del director debe registrarse **primero** desde “Crear cuenta” (cualquier gimnasio existente) o con ese email antes de que lo haga otra persona.
 - **Equipo de un gimnasio:** cada persona usa “Crear cuenta en este gimnasio” con el nombre exacto; queda pendiente hasta que la dirección le asigne rol y sectores.
 - Las cuentas que existían antes quedaron dentro de “Megatlon Núñez”. Hay que volver a correr `supabase/schema.sql` completo (es idempotente).
+
+## Urgente
+
+Cada espacio tiene un botón **🔴 Urgente**. Los espacios urgentes salen primero en todos los informes (bloque “URGENTES · ALTA PRIORIDAD”), el asunto del mail lleva “[URGENTE]”, el sector muestra cuántos hay y el Excel tiene la columna Prioridad.

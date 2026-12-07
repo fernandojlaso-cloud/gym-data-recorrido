@@ -126,6 +126,58 @@ create index if not exists gd_items_gym  on public.gd_items(gym_id);
 create index if not exists gd_log_gym_at on public.gd_log(gym_id, at desc);
 create index if not exists gd_log_user   on public.gd_log(user_id, at desc);
 
+-- ============ Director (puede crear gimnasios y entrar a cualquiera) ============
+create table if not exists public.gd_superadmins (email text primary key);
+alter table public.gd_superadmins enable row level security;   -- sin políticas: nadie la lee desde la app
+insert into public.gd_superadmins (email) values ('director.gymdata@gmail.com') on conflict do nothing;
+
+create or replace function public.gd_es_super() returns boolean
+language sql stable security definer set search_path = public, auth as $$
+  select exists (select 1 from auth.users u join public.gd_superadmins s on lower(s.email) = lower(u.email) where u.id = auth.uid())
+$$;
+
+create or replace function public.gd_gimnasios_todos() returns setof public.gd_gimnasios
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.gd_es_super() then raise exception 'solo el director' using errcode = '42501'; end if;
+  return query select * from public.gd_gimnasios order by created_at;
+end $$;
+
+create or replace function public.gd_crear_gimnasio(nombre text) returns text
+language plpgsql security definer set search_path = public as $$
+declare base text; gid text; n int := 0;
+begin
+  if not public.gd_es_super() then raise exception 'solo el director puede crear gimnasios' using errcode = '42501'; end if;
+  if nullif(trim(coalesce(nombre, '')), '') is null then raise exception 'falta el nombre'; end if;
+  base := public.gd_slug(nombre); gid := base;
+  while exists (select 1 from public.gd_gimnasios where id = gid) loop n := n + 1; gid := base || '-' || n; end loop;
+  insert into public.gd_gimnasios (id, nombre) values (gid, trim(nombre));
+  update public.gd_perfiles set gym_id = gid, rol = 'admin' where user_id = auth.uid();
+  return gid;
+end $$;
+
+create or replace function public.gd_cambiar_gimnasio(codigo text) returns text
+language plpgsql security definer set search_path = public as $$
+declare gid text;
+begin
+  if not public.gd_es_super() then raise exception 'solo el director' using errcode = '42501'; end if;
+  if nullif(trim(coalesce(codigo, '')), '') is null then      -- vacío: volver a "sin gimnasio"
+    update public.gd_perfiles set gym_id = null where user_id = auth.uid();
+    return null;
+  end if;
+  select id into gid from public.gd_gimnasios where id = public.gd_slug(coalesce(codigo, ''));
+  if gid is null then raise exception 'no existe ese gimnasio'; end if;
+  update public.gd_perfiles set gym_id = gid, rol = 'admin' where user_id = auth.uid();
+  return gid;
+end $$;
+
+revoke all on function public.gd_es_super(), public.gd_gimnasios_todos(), public.gd_crear_gimnasio(text), public.gd_cambiar_gimnasio(text) from public, anon;
+grant execute on function public.gd_es_super(), public.gd_gimnasios_todos(), public.gd_crear_gimnasio(text), public.gd_cambiar_gimnasio(text) to authenticated;
+
+-- Si la cuenta del director ya existía, queda como dirección.
+update public.gd_perfiles set rol = 'admin'
+  where lower(email) in (select lower(email) from public.gd_superadmins);
+
 -- ============ Alta de cuentas ============
 -- Código de gimnasio a partir del nombre (igual que en la app).
 create or replace function public.gd_slug(t text) returns text
@@ -142,27 +194,17 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.gd_gym_nombre(text) to anon, authenticated;
 
--- Cuenta con "gym_nuevo": crea el gimnasio y queda como dirección.
 -- Cuenta con "gym": queda pendiente en ese gimnasio hasta que la dirección la apruebe.
+-- Los gimnasios NO se crean desde el alta pública: solo el director (ver gd_superadmins).
+-- La cuenta del director queda como dirección y sin gimnasio, hasta que cree o elija uno.
 create or replace function public.gd_nuevo_usuario() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
-  meta  jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
-  nuevo text  := nullif(trim(meta ->> 'gym_nuevo'), '');
-  cod   text  := nullif(trim(meta ->> 'gym'), '');
-  gid   text;
-  base  text;
-  n     int := 0;
+  cod text := nullif(trim(coalesce(new.raw_user_meta_data ->> 'gym', '')), '');
+  gid text;
 begin
-  if nuevo is not null then
-    base := public.gd_slug(nuevo);
-    gid  := base;
-    while exists (select 1 from public.gd_gimnasios where id = gid) loop
-      n := n + 1;
-      gid := base || '-' || n;
-    end loop;
-    insert into public.gd_gimnasios (id, nombre) values (gid, nuevo);
-    insert into public.gd_perfiles (user_id, email, rol, gym_id) values (new.id, new.email, 'admin', gid)
+  if exists (select 1 from public.gd_superadmins where lower(email) = lower(new.email)) then
+    insert into public.gd_perfiles (user_id, email, rol, gym_id) values (new.id, new.email, 'admin', null)
       on conflict (user_id) do nothing;
   else
     select id into gid from public.gd_gimnasios where id = public.gd_slug(coalesce(cod, ''));

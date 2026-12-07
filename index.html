@@ -93,6 +93,7 @@ a{color:var(--accent)}
 .seg button.sel[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 .note{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);display:flex;flex-direction:column;gap:8px}
 .note textarea{background:var(--surface)}
+.btn.urg[aria-pressed="true"]{background:#d92d20;border-color:#d92d20;color:#fff}
 .note.t-mant{border-left:4px solid #3b6bff}.note.t-limp{border-left:4px solid #1fa971}
 .ntag{font:700 12px var(--font-b);letter-spacing:.04em}.note.t-mant .ntag{color:#5b86ff}.note.t-limp .ntag{color:#2fc388}
 .dest{font-size:12px;color:var(--muted)}
@@ -119,11 +120,10 @@ details summary{cursor:pointer;font-weight:600;font-size:13px}
   <h1>Gym Data · Recorrido</h1>
   <label class="lbl" for="lgMail">Email</label><input id="lgMail" type="email" autocomplete="username" required>
   <label class="lbl" for="lgPass">Contraseña</label><input id="lgPass" type="password" autocomplete="current-password" minlength="6" required>
-  <label class="lbl" for="lgGym" id="lgGymL">Gimnasio</label><input id="lgGym" type="text" autocomplete="organization" placeholder="Ej: Megatlon Núñez" required>
+  <label class="lbl" for="lgGym" id="lgGymL">Gimnasio</label><input id="lgGym" type="text" autocomplete="organization" placeholder="Ej: Megatlon Núñez">
   <div class="hint" id="lgGymH" style="color:var(--muted);text-shadow:none"></div>
   <button class="btn pri" type="submit" id="lgIn">Entrar</button>
   <button class="btn" type="button" id="lgUp">Crear cuenta en este gimnasio</button>
-  <button class="btn sm" type="button" id="lgNew">Mi gimnasio no está: crear gimnasio nuevo</button>
   <div id="loginMsg" role="status"></div>
 </form></div>
 <div id="pend" hidden><div class="box"><h1 id="pendT"></h1><p id="pendP"></p><button class="btn" id="pendOut" type="button">Salir</button></div></div>
@@ -138,6 +138,7 @@ details summary{cursor:pointer;font-weight:600;font-size:13px}
     <button role="tab" id="t-tra" aria-selected="false" data-tab="tra">Transversales</button>
     <button role="tab" id="t-eq" aria-selected="false" data-tab="eq">Equipo</button>
     <button role="tab" id="t-log" aria-selected="false" data-tab="log">Registro</button>
+    <button role="tab" id="t-gym" aria-selected="false" data-tab="gym" hidden>Gimnasios</button>
   </div>
 </header>
 <main id="main"></main>
@@ -187,7 +188,7 @@ const DEFAULT_AREAS=[
 /* ---------- Estado ---------- */
 const clone=o=>JSON.parse(JSON.stringify(o));
 const buildDefault=()=>DEF_SECTORS.map((s,si)=>({id:"s"+si,n:s.n,maq:s.maq?1:0,i:s.i.map((n,ii)=>({id:"i"+ii,n}))}));
-let gym=null, setup={mode:"choose",draft:null,err:""}, pendingGym="", newGymMode=false, renKey=null, assets=null, dict=null, dl=null, me=null, isAdmin=false, fullSectors=null, perfiles=[], logRows=[], logFilter={user:"",date:""}, lastSaved={}, logQ=[], logT=null;
+let allGyms=[], gym=null, isSuper=false, loginTried=false, setup={mode:"choose",draft:null,err:""}, pendingGym="", renKey=null, assets=null, dict=null, dl=null, me=null, isAdmin=false, fullSectors=null, perfiles=[], logRows=[], logFilter={user:"",date:""}, lastSaved={}, logQ=[], logT=null;
 let areas=clone(DEFAULT_AREAS), sectors=buildDefault();
 let round=null, rounds=[], tab="rec", open=new Set(), activeNote=null, saveT=null, structT=null, sedeName="Núñez", edit=false;
 const NT={mant:"Mantenimiento",limp:"Limpieza"};
@@ -201,7 +202,7 @@ const newRound=()=>({id:uid(),date:today(),status:"open",items:{},created:Date.n
 const key=(sid,iid)=>sid+"|"+iid;
 const secOf=sid=>sectors.find(s=>s.id===sid);
 function parseK(k){const[sid,iid]=k.split("|");const s=secOf(sid);return{s,i:s&&s.i.find(x=>x.id===iid)}}
-const blank=()=>({f:null,l:null,notes:[],add:[],rem:[]});
+const blank=()=>({f:null,l:null,u:false,notes:[],add:[],rem:[]});
 const it=k=>round.items[k]||(round.items[k]=blank());
 const isIssue=x=>!!x&&(x.f==="def"||x.f==="off"||x.l==="reg"||x.l==="dirty");
 function normRound(r){
@@ -234,6 +235,7 @@ function areasFor(sec,name,type,extra){
 function adjust(set,x){(x.add||[]).forEach(a=>set.add(a));(x.rem||[]).forEach(a=>set.delete(a));return set}
 function entries(x){
   const e=[];
+  if(x.u)e.push({kind:"u",type:"*",sev:-1,text:"URGENTE (prioridad alta)"});
   if(x.f==="off"||x.f==="def")e.push({kind:"f",type:"mant",sev:x.f==="off"?0:1,text:"Funcionamiento: "+FL[x.f]});
   if(x.l==="reg"||x.l==="dirty")e.push({kind:"l",type:"limp",sev:2,text:"Limpieza: "+LL[x.l]});
   (x.notes||[]).forEach(n=>{
@@ -245,8 +247,10 @@ function entries(x){
   });
   return e;
 }
-function entryAreas(s,i,x,e){return adjust(areasFor(s,i.n,e.type,e.note&&e.note.txt),x)}
-function itemAreas(s,i,x){const u=new Set();entries(x).forEach(e=>areasFor(s,i.n,e.type,e.note&&e.note.txt).forEach(a=>u.add(a)));return adjust(u,x)}
+function entryAreas(s,i,x,e){
+  if(e.type==="*"){const u=new Set();entries(x).filter(z=>z.type!=="*").forEach(z=>entryAreas(s,i,x,z).forEach(a=>u.add(a)));if(!u.size)areasFor(s,i.n,"mant").forEach(a=>u.add(a));return adjust(u,x)}
+  return adjust(areasFor(s,i.n,e.type,e.note&&e.note.txt),x)}
+function itemAreas(s,i,x){const u=new Set();entries(x).forEach(e=>{if(e.type!=="*")areasFor(s,i.n,e.type,e.note&&e.note.txt).forEach(a=>u.add(a))});if(!u.size&&x.u)areasFor(s,i.n,"mant").forEach(a=>u.add(a));return adjust(u,x)}
 
 /* ---------- Persistencia (Supabase) ---------- */
 function setSave(t){$("#saveTxt").textContent=t}
@@ -331,14 +335,14 @@ function updateProgress(){
 
 /* ---------- Pestaña Recorrido ---------- */
 function sectorHTML(s){
-  let done=0,bad=0,warn=0,nn=0;
-  s.i.forEach(i=>{const x=round.items[key(s.id,i.id)];if(!x)return;if(x.f&&x.l)done++;
+  let done=0,bad=0,warn=0,nn=0,ur=0;
+  s.i.forEach(i=>{const x=round.items[key(s.id,i.id)];if(!x)return;if(x.u)ur++;if(x.f&&x.l)done++;
     if(x.f==="def"||x.f==="off")bad++;if(x.l==="reg"||x.l==="dirty")warn++;nn+=(x.notes||[]).length});
   const isOpen=open.has(s.id);
   return `<section class="sector${isOpen?" open":""}" data-s="${esc(s.id)}">
     <button class="sh" data-act="toggle" data-s="${esc(s.id)}" aria-expanded="${isOpen}">
       <span class="nm">${esc(s.n)}</span>
-      ${bad?`<span class="pill bad">${bad} falla${bad>1?"s":""}</span>`:""}${warn?`<span class="pill warn">${warn} limpieza</span>`:""}${nn?`<span class="pill">${nn} nota${nn>1?"s":""}</span>`:""}
+      ${ur?`<span class="pill bad">🔴 ${ur} urgente${ur>1?"s":""}</span>`:""}${bad?`<span class="pill bad">${bad} falla${bad>1?"s":""}</span>`:""}${warn?`<span class="pill warn">${warn} limpieza</span>`:""}${nn?`<span class="pill">${nn} nota${nn>1?"s":""}</span>`:""}
       <span class="pill${s.i.length&&done===s.i.length?" ok":""}">${done}/${s.i.length}</span><span class="chev">▶</span></button>
     <div class="sb">${isOpen?sectorBody(s):""}</div></section>`;
 }
@@ -357,7 +361,7 @@ function rowHTML(s,i){
   const hasE=entries(x).length>0;
   return `<div class="row" data-k="${esc(k)}">
     ${isAdmin&&renKey===k?`<div class="erow"><input type="text" id="rn-${esc(k)}" aria-label="Nombre del espacio" value="${esc(i.n)}" data-edit="irn" data-k="${esc(k)}"><button class="btn sm pri" data-act="irnok" data-k="${esc(k)}">Guardar</button><button class="btn sm" data-act="irncancel" data-k="${esc(k)}">Cancelar</button></div>`
-    :`<div class="rn"><span>${esc(i.n)}</span><span class="acts" style="margin:0">${isAdmin?`<button class="btn sm" data-act="irn" data-k="${esc(k)}" aria-label="Renombrar espacio">✎</button><button class="btn sm" data-act="irdel" data-k="${esc(k)}" aria-label="Eliminar espacio">✕</button>`:""}</span></div>`}
+    :`<div class="rn"><span>${esc(i.n)}</span><span class="acts" style="margin:0"><button class="btn sm urg" data-act="urg" data-k="${esc(k)}" aria-pressed="${!!x.u}">🔴 Urgente</button>${isAdmin?`<button class="btn sm" data-act="irn" data-k="${esc(k)}" aria-label="Renombrar espacio">✎</button><button class="btn sm" data-act="irdel" data-k="${esc(k)}" aria-label="Eliminar espacio">✕</button>`:""}</span></div>`}
     <div class="grid2">
       <div><div class="lbl">Funcionamiento</div>${seg("f",[["ok","Bien","ok"],["def","Mal","reg"],["off","Fuera","bad"]],x.f)}</div>
       <div><div class="lbl">Limpieza</div>${seg("l",[["ok","Limpio","ok"],["reg","Malo","reg"],["dirty","Sucio","bad"]],x.l)}</div>
@@ -436,6 +440,32 @@ function renderEdit(){
 }
 function mv(arr,idx,d){const j=idx+d;if(j<0||j>=arr.length)return;const t=arr[idx];arr.splice(idx,1);arr.splice(j,0,t)}
 
+/* ---------- Gimnasios (solo el director) ---------- */
+async function renderGyms(){
+  $("#main").innerHTML=`<h2>Gimnasios</h2><div class="card"><div class="empty">Cargando…</div></div>`;
+  const r=await sb.rpc("gd_gimnasios_todos");
+  if(tab!=="gym")return;
+  if(r.error){$("#main").innerHTML=`<h2>Gimnasios</h2><div class="card">No se pudo cargar la lista. ¿Corriste el último schema.sql?</div>`;return}
+  allGyms=r.data||[];
+  $("#main").innerHTML=`<h2>Gimnasios</h2><p class="hint">Solo la dirección de Gym Data da de alta gimnasios. Al crear uno, cargás sus sectores y espacios (a mano, con un Excel o con el modelo) y después aprobás a su equipo en “Equipo”.</p>
+  <div class="card"><div class="lbl">Nuevo gimnasio</div><div class="erow"><input type="text" id="newGym" placeholder="Nombre (ej: Fitness Plus)" aria-label="Nombre del gimnasio nuevo"><button class="btn sm pri" data-act="gymnew">Crear</button></div></div>`+
+  (allGyms.length?allGyms.map(g=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(g.nombre)}</b><span class="pill ${g.configurado?"ok":"warn"}">${g.configurado?"configurado":"falta cargar sectores"}</span></div>
+    <div class="hint">Código: ${esc(g.id)}</div>
+    <div class="acts">${me.gym_id===g.id?`<span class="pill ok">Estás en este gimnasio</span>`:`<button class="btn" data-act="gymgo" data-g="${esc(g.id)}">Entrar a este gimnasio</button>`}</div></div>`).join(""):`<div class="card"><div class="empty">Todavía no hay gimnasios.</div></div>`);
+}
+async function enterGym(){
+  setSave("Cargando…");
+  try{if(saveT)await saveNow();await flushLog()}catch(e){}
+  const {data:p}=await sb.from("gd_perfiles").select("*").eq("user_id",me.user_id).maybeSingle();if(p)me=p;
+  isAdmin=true;edit=false;setup={mode:"choose",draft:null,err:""};lastSaved={};perfiles=[];logRows=[];renKey=null;tab=noGym()?"gym":"rec";
+  if(!me.gym_id){gym=null;sectors=[];round=newRound();round.noOpen=true}
+  else{
+    const g=await sb.from("gd_gimnasios").select("*").eq("id",me.gym_id).maybeSingle();gym=g.data||{id:me.gym_id,nombre:me.gym_id,configurado:true};
+    try{await loadAll()}catch(e){console.warn(e);round=newRound();toast("No se pudieron cargar los datos")}
+  }
+  applyRoleUI();render();setSave("Guardado en la nube");
+}
+
 /* ---------- Alta de gimnasio: sectores y espacios (a mano o por Excel) ---------- */
 function cellTxt(c){let v=c&&c.value;if(v==null)return"";if(typeof v==="object"){if(v.richText)v=v.richText.map(r=>r.text).join("");else if("result" in v)v=v.result;else if(v.text)v=v.text;else v=""}return String(v==null?"":v).replace(/\s+/g," ").trim()}
 async function parseSectorsXlsx(file){
@@ -491,6 +521,7 @@ function renderSetup(){
     <div class="acts"><button class="btn pri" data-act="setupfile">Elegir archivo Excel</button><button class="btn" data-act="setuptpl">Descargar plantilla</button></div>
     <input type="file" id="setupIn" accept=".xlsx" hidden></div>
   <div class="card"><b>Cargar a mano</b><p class="hint">Agregás sector por sector y espacio por espacio.</p><div class="acts"><button class="btn" data-act="setupmanual">Empezar de cero</button></div></div>
+  ${isSuper?`<div class="acts"><button class="btn" data-act="gymlist">← Ver todos los gimnasios</button></div>`:""}
   <div class="card"><b>Usar el modelo de Megatlon Núñez</b><p class="hint">Trae los sectores y espacios de un club completo (${DEF_SECTORS.length} sectores). Después los podés editar.</p><div class="acts"><button class="btn" data-act="setupmodel">Usar este modelo</button></div></div>`;
 }
 async function finishSetup(){
@@ -513,12 +544,15 @@ function areaReport(a,r=round){
   sectors.forEach(s=>{const lines=[];
     s.i.forEach(i=>{const x=r.items[key(s.id,i.id)];if(!x)return;
       const es=entries(x).filter(e=>entryAreas(s,i,x,e).has(a.id));if(!es.length)return;
-      count++;lines.push({i,es,sev:Math.min(...es.map(e=>e.sev)),ph:es.reduce((t,e)=>t.concat(e.note?(e.note.ph||[]).map(u=>({u,sector:s.n,space:i.n,type:NT[e.type],txt:(e.note.txt||"").replace(/\s+/g," ").trim()})):[]),[])});});
+      count++;lines.push({i,es,urgent:!!x.u,sev:Math.min(...es.map(e=>e.sev)),ph:es.reduce((t,e)=>t.concat(e.note?(e.note.ph||[]).map(u=>({u,sector:s.n,space:i.n,type:NT[e.type],txt:(e.note.txt||"").replace(/\s+/g," ").trim()})):[]),[])});});
     lines.sort((p,q)=>p.sev-q.sev);if(lines.length)blocks.push({s,lines});});
-  const subj="Recorrido "+sedeName+" "+fmtDate(r.date)+" · "+a.name+" ("+count+" punto"+(count!==1?"s":"")+")";
+  const urg=[];blocks.forEach(b=>{b.lines=b.lines.filter(l=>{if(l.urgent){urg.push({...l,label:b.s.n+" › "+l.i.n});return false}return true})});
+  const shown=blocks.filter(b=>b.lines.length);
+  if(urg.length)shown.unshift({s:{n:"⚠ URGENTES · ALTA PRIORIDAD"},lines:urg});
+  const subj=(urg.length?"[URGENTE] ":"")+"Recorrido "+sedeName+" "+fmtDate(r.date)+" · "+a.name+" ("+count+" punto"+(count!==1?"s":"")+(urg.length?", "+urg.length+" urgente"+(urg.length!==1?"s":""):"")+")";
   let body="Hola"+(a.resp?" "+a.resp:"")+",\n\nResultado del recorrido quincenal de la sede "+sedeName+" del "+fmtDate(r.date)+". Puntos que requieren la intervención de "+a.name+":\n";
   const photos=[];
-  blocks.forEach(({s,lines})=>{body+="\n"+s.n+"\n";lines.forEach(l=>{body+="- "+l.i.n+"\n";
+  shown.forEach(({s,lines})=>{body+="\n"+s.n+"\n";lines.forEach(l=>{body+="- "+(l.label||l.i.n)+"\n";
     l.es.forEach(e=>{body+="    · "+e.text+(e.note&&e.note.ph&&e.note.ph.length?" ("+e.note.ph.length+" foto"+(e.note.ph.length>1?"s":"")+")":"")+"\n"});
     l.ph.forEach(p=>photos.push(p));});});
   if(!count)body+="\nSin puntos pendientes para tu área en este recorrido.\n";
@@ -672,7 +706,11 @@ async function exportLogXlsx(btn){
 
 /* ---------- Render raíz ---------- */
 const needsSetup=()=>!!(isAdmin&&gym&&!gym.configurado);
+const noGym=()=>!!(isSuper&&me&&!me.gym_id);
 function render(){
+  if(noGym())tab="gym";
+  if(isSuper&&tab==="gym"){document.querySelector(".tabs").hidden=false;$("#sedeLbl").textContent=noGym()?"Dirección Gym Data · elegí un gimnasio":gym.nombre+" · quincenal";$("#fecha").hidden=true;
+    document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===tab));renderGyms();return}
   document.querySelector(".tabs").hidden=needsSetup();
   if(needsSetup()){$("#sedeLbl").textContent=(gym?gym.nombre:"")+" · configuración inicial";$("#fecha").hidden=true;renderSetup();return}
   $("#fecha").hidden=false;
@@ -818,17 +856,18 @@ async function exportXlsx(btn){
   try{
     const wb=new ExcelJS.Workbook();wb.creator="Gym Data Recorrido";wb.created=new Date();
     const ws=wb.addWorksheet("Recorrido",{views:[{state:"frozen",ySplit:3}]});
-    [26,32,18,18,60,36,8].forEach((w,i)=>ws.getColumn(i+1).width=w);
+    [26,32,18,18,60,36,8,12].forEach((w,i)=>ws.getColumn(i+1).width=w);
     ws.getCell("A1").value="Recorrido "+sedeName+" · "+fmtDate(round.date);ws.getCell("A1").font={bold:true,size:14};
-    const hr=ws.getRow(3);hr.values=["Sector","Espacio","Funcionamiento","Limpieza","Notas","Se deriva a","Fotos"];hr.font={bold:true,color:{argb:"FFFFFFFF"}};hr.eachCell(c=>c.fill=XF("FF1F4FD8"));
+    const hr=ws.getRow(3);hr.values=["Sector","Espacio","Funcionamiento","Limpieza","Notas","Se deriva a","Fotos","Prioridad"];hr.font={bold:true,color:{argb:"FFFFFFFF"}};hr.eachCell(c=>c.fill=XF("FF1F4FD8"));
     const photos=[];
     sectors.forEach(s=>s.i.forEach(i=>{
       const x=round.items[key(s.id,i.id)]||blank();
       const tg=entries(x).length?[...itemAreas(s,i,x)].map(id=>(areas.find(a=>a.id===id)||{}).name).filter(Boolean).join(" / "):"";
       const notes=(x.notes||[]).filter(n=>(n.txt||"").trim()||(n.ph||[]).length).map(n=>NT[n.t]+": "+((n.txt||"").trim()||"(ver foto)")).join("\n");
       const np=(x.notes||[]).reduce((t,n)=>t+(n.ph||[]).length,0);
-      const row=ws.addRow([s.n,i.n,x.f?FL[x.f]:"Sin calificar",x.l?LL[x.l]:"Sin calificar",notes,tg,np||""]);
+      const row=ws.addRow([s.n,i.n,x.f?FL[x.f]:"Sin calificar",x.l?LL[x.l]:"Sin calificar",notes,tg,np||"",x.u?"URGENTE":""]);
       row.alignment={vertical:"top",wrapText:true};
+      if(x.u){row.getCell(8).fill=XF("FFD92D20");row.getCell(8).font={bold:true,color:{argb:"FFFFFFFF"}}}
       if(x.f)row.getCell(3).fill=x.f==="ok"?XOK:x.f==="def"?XWARN:XBAD;
       if(x.l)row.getCell(4).fill=x.l==="ok"?XOK:x.l==="reg"?XWARN:XBAD;
       (x.notes||[]).forEach(n=>(n.ph||[]).forEach(u=>photos.push({u,s:s.n,i:i.n,t:NT[n.t],txt:n.txt||""})));
@@ -897,6 +936,15 @@ document.addEventListener("click",async e=>{
   else if(act==="preset"){const pil=b.dataset.p==="pileta";
     const ok=await savePerfil(b.dataset.u,{rol:"coord",cargo:pil?"Coordinadora de pileta":"Coordinadora de servicio",sectores:allSectors().filter(x=>isPileta(x)===pil).map(x=>x.id)});
     if(ok){renderEq();toast("Perfil aplicado")}}
+  else if(act==="urg"){const x=it(k);x.u=!x.u;logEv("marca",lbl(k)+" · "+(x.u?"Marcó URGENTE":"Quitó la marca de urgente"),secName(k));queueSave();rerenderRow(k)}
+  else if(act==="gymnew"){const inp=document.getElementById("newGym"),v=inp?inp.value.trim():"";if(!v){inp&&inp.focus();return}
+    b.disabled=true;const r=await sb.rpc("gd_crear_gimnasio",{nombre:v});b.disabled=false;
+    if(r.error){toast(r.error.message||"No se pudo crear el gimnasio");return}
+    await enterGym();toast("Gimnasio creado: cargá sus sectores y espacios")}
+  else if(act==="gymgo"){b.disabled=true;const r=await sb.rpc("gd_cambiar_gimnasio",{codigo:b.dataset.g});b.disabled=false;
+    if(r.error){toast("No se pudo entrar a ese gimnasio");return}
+    await enterGym()}
+  else if(act==="gymlist"){tab="gym";render()}
   else if(act==="setupfile"){const inp=document.getElementById("setupIn");if(inp)inp.click()}
   else if(act==="setuptpl"){downloadTemplate()}
   else if(act==="setupmanual"){sectors=[];setup.mode="manual";edit=true;render()}
@@ -999,36 +1047,37 @@ function loginMsg(t){$("#loginMsg").textContent=t||""}
 function showGate(title,text){$("#login").hidden=true;$("#pendT").textContent=title;$("#pendP").textContent=text;$("#pend").hidden=false}
 function applyRoleUI(){
   $("#who").textContent=whoOf(me)+(me.nombre&&me.cargo?" · "+me.nombre:"");
-  [["inf"],["tra"],["eq"]].forEach(([t])=>{$("#t-"+t).hidden=!isAdmin});
+  const sg=noGym(),vis={rec:!sg,inf:isAdmin&&!sg,tra:isAdmin&&!sg,eq:isAdmin&&!sg,log:!sg,gym:isSuper};
+  Object.keys(vis).forEach(t=>{const b=document.querySelector(`.tabs button[data-tab="${t}"]`);if(b)b.hidden=!vis[t]});
   $("#fecha").disabled=!isAdmin;
-  $("#logout").hidden=false;$("#refresh").hidden=false;
+  $("#logout").hidden=false;$("#refresh").hidden=sg;
 }
 const slug=t=>norm(t).replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"gimnasio";
-function setGymMode(nw){
-  newGymMode=nw;
-  $("#lgGymL").textContent=nw?"Nombre del gimnasio nuevo":"Gimnasio";
-  $("#lgGym").placeholder=nw?"Ej: Fitness Plus":"Ej: Megatlon Núñez";
-  $("#lgIn").hidden=nw;$("#lgUp").hidden=nw;
-  $("#lgNew").textContent=nw?"Volver: ya tengo gimnasio":"Mi gimnasio no está: crear gimnasio nuevo";
-  $("#lgGymH").textContent=nw?"Vas a ser la dirección de este gimnasio y después cargás sus sectores y espacios.":"Escribí el nombre del gimnasio de tu equipo.";
-  let b=$("#lgMk");
-  if(nw&&!b){b=document.createElement("button");b.id="lgMk";b.type="button";b.className="btn pri";b.textContent="Crear gimnasio y mi cuenta";$("#lgNew").before(b);b.addEventListener("click",signUpNewGym)}
-  if(b)b.hidden=!nw;
-  loginMsg("");
-}
+$("#lgGymH").textContent="Escribí el nombre del gimnasio de tu equipo. Los gimnasios nuevos los da de alta la dirección de Gym Data.";
 async function start(){
   if(started)return;started=true;
   assets=makeAssets();dict=makeDict();dl=makeDl();
   setSave("Cargando…");
   const {data:{session}}=await sb.auth.getSession();if(!session){started=false;return}
   $("#login").hidden=true;
-  const {data:p,error}=await sb.from("gd_perfiles").select("*").eq("user_id",session.user.id).maybeSingle();
+  const loadMe=()=>sb.from("gd_perfiles").select("*").eq("user_id",session.user.id).maybeSingle();
+  let {data:p,error}=await loadMe();
   if(error||!p){showGate("No se pudo cargar tu perfil","Falta correr el último supabase/schema.sql en el SQL Editor, o tu cuenta es nueva y todavía no tiene perfil.");$("#pendOut").hidden=false;return}
-  if(pendingGym&&p.gym_id!==slug(pendingGym)){
-    await sb.auth.signOut();started=false;pendingGym="";$("#login").hidden=false;loginMsg("Esa cuenta no pertenece a ese gimnasio. Revisá el nombre del gimnasio.");return}
-  pendingGym="";
-  if(!p.gym_id){showGate("Gimnasio no encontrado","Tu cuenta no quedó asociada a ningún gimnasio (el nombre que escribiste no existe). Salí y creá la cuenta de nuevo con el nombre exacto del gimnasio.");$("#pendOut").hidden=false;return}
+  const sp=await sb.rpc("gd_es_super");isSuper=!!(sp&&sp.data===true);
+  const reject=async msg=>{await sb.auth.signOut();started=false;loginTried=false;pendingGym="";isSuper=false;$("#login").hidden=false;loginMsg(msg)};
+  if(loginTried){
+    const want=pendingGym?slug(pendingGym):"";
+    if(isSuper){
+      if(want&&want!==p.gym_id){const r=await sb.rpc("gd_cambiar_gimnasio",{codigo:pendingGym});
+        if(r.error){await reject("No existe un gimnasio con ese nombre.");return}
+        ({data:p}=await loadMe())}
+    }else if(!want||want!==p.gym_id){await reject(want?"Esa cuenta no pertenece a ese gimnasio. Revisá el nombre del gimnasio.":"Escribí el nombre del gimnasio.");return}
+  }
+  loginTried=false;pendingGym="";
   me=p;isAdmin=p.rol==="admin";
+  if(!p.gym_id){
+    if(isSuper){gym=null;sectors=[];round=newRound();round.noOpen=true;applyRoleUI();render();setSave("Listo");return}
+    showGate("Gimnasio no encontrado","Tu cuenta no quedó asociada a ningún gimnasio (el nombre que escribiste no existe). Salí y creá la cuenta de nuevo con el nombre exacto del gimnasio.");$("#pendOut").hidden=false;return}
   const g=await sb.from("gd_gimnasios").select("*").eq("id",p.gym_id).maybeSingle();
   gym=g.data||{id:p.gym_id,nombre:p.gym_id,configurado:true};
   if(p.rol==="pendiente"){showGate("Cuenta pendiente de aprobación","Tu cuenta ("+(p.email||"")+") en "+gym.nombre+" todavía no tiene permisos. Avisale a la dirección para que te asigne tus sectores y volvé a entrar.");return}
@@ -1039,11 +1088,11 @@ async function start(){
   logEv("acceso","Inició sesión");
 }
 $("#loginForm").addEventListener("submit",async e=>{
-  e.preventDefault();if(newGymMode)return;
-  const g=$("#lgGym").value.trim();if(!g){loginMsg("Escribí el nombre del gimnasio.");return}
-  loginMsg("Entrando…");pendingGym=g;
+  e.preventDefault();
+  const g=$("#lgGym").value.trim();
+  loginMsg("Entrando…");pendingGym=g;loginTried=true;
   const {error}=await sb.auth.signInWithPassword({email:$("#lgMail").value.trim(),password:$("#lgPass").value});
-  if(error){pendingGym="";loginMsg(error.message==="Invalid login credentials"?"Email o contraseña incorrectos.":error.message)}
+  if(error){pendingGym="";loginTried=false;loginMsg(error.message==="Invalid login credentials"?"Email o contraseña incorrectos.":error.message)}
 });
 $("#lgUp").addEventListener("click",async()=>{
   const email=$("#lgMail").value.trim(),password=$("#lgPass").value,g=$("#lgGym").value.trim();
@@ -1051,26 +1100,12 @@ $("#lgUp").addEventListener("click",async()=>{
   loginMsg("Buscando el gimnasio…");
   const f=await sb.rpc("gd_gym_nombre",{codigo:g});
   if(f.error||!f.data){loginMsg("No existe un gimnasio con ese nombre. Si es nuevo, tocá “crear gimnasio nuevo”.");return}
-  loginMsg("Creando cuenta en "+f.data+"…");pendingGym=g;
+  loginMsg("Creando cuenta en "+f.data+"…");pendingGym=g;loginTried=true;
   const {data,error}=await sb.auth.signUp({email,password,options:{data:{gym:g}}});
-  if(error){pendingGym="";loginMsg(error.message);return}
-  if(!data.session){pendingGym="";loginMsg("Cuenta creada. Revisá tu email para confirmarla y después entrá.")}
+  if(error){pendingGym="";loginTried=false;loginMsg(error.message);return}
+  if(!data.session){pendingGym="";loginTried=false;loginMsg("Cuenta creada. Revisá tu email para confirmarla y después entrá.")}
 });
-async function signUpNewGym(){
-  const email=$("#lgMail").value.trim(),password=$("#lgPass").value,g=$("#lgGym").value.trim();
-  if(!email||password.length<6||!g){loginMsg("Completá el email, una contraseña de 6 o más caracteres y el nombre del gimnasio.");return}
-  loginMsg("Verificando el nombre…");
-  const f=await sb.rpc("gd_gym_nombre",{codigo:g});
-  if(f.error){loginMsg("No se pudo verificar el nombre. Probá de nuevo.");return}
-  if(f.data){loginMsg("Ya existe un gimnasio llamado “"+f.data+"”. Si es el tuyo, volvé y entrá con tu cuenta; si no, elegí otro nombre.");return}
-  loginMsg("Creando gimnasio…");pendingGym=g;
-  const {data,error}=await sb.auth.signUp({email,password,options:{data:{gym_nuevo:g}}});
-  if(error){pendingGym="";loginMsg(error.message);return}
-  if(!data.session){pendingGym="";loginMsg("Gimnasio creado. Revisá tu email para confirmar la cuenta y después entrá con el nombre del gimnasio.")}
-}
-$("#lgNew").addEventListener("click",()=>setGymMode(!newGymMode));
 try{const lg=localStorage.getItem("gd-gym");if(lg)$("#lgGym").value=lg}catch(e){}
-setGymMode(false);
 async function logout(){await flushLog();await sb.auth.signOut();location.reload()}
 $("#logout").addEventListener("click",logout);
 $("#pendOut").addEventListener("click",logout);
