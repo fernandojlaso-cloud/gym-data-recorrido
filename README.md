@@ -21,3 +21,11 @@ Sitio estático (HTML + supabase-js), sin build.
 ## Informe
 
 El informe se baja en **Excel** (hoja Recorrido + hoja Fotos con cada foto rotulada con sector, espacio y tipo). Para WhatsApp, "Preparar fotos" estampa el rótulo en cada imagen y las envía en tandas de 10 (límite del navegador).
+
+## Varios gimnasios
+
+- La app es multi-gimnasio: cada gimnasio tiene sus propios sectores, áreas, perfiles, recorridos y registro, y no ve los de otro (se aplica en la base con RLS).
+- Para entrar se piden **email, contraseña y gimnasio** (el nombre; no importan tildes ni mayúsculas).
+- **Gimnasio nuevo:** en el acceso, “Mi gimnasio no está: crear gimnasio nuevo”. Quien lo crea queda como dirección y carga los sectores y espacios **una sola vez**: subiendo un Excel (columnas Sector y Espacio, hay plantilla descargable), a mano, o con el modelo de Megatlon Núñez.
+- **Equipo de un gimnasio:** cada persona usa “Crear cuenta en este gimnasio” con el nombre exacto; queda pendiente hasta que la dirección le asigne rol y sectores.
+- Las cuentas que existían antes quedaron dentro de “Megatlon Núñez”. Hay que volver a correr `supabase/schema.sql` completo (es idempotente).
