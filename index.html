@@ -539,6 +539,20 @@ async function finishSetup(){
 }
 
 /* ---------- Informe ---------- */
+function urgentList(r=round){
+  const out=[];
+  sectors.forEach(s=>s.i.forEach(i=>{const x=r.items[key(s.id,i.id)];if(!x||!x.u)return;
+    const det=entries(x).filter(e=>e.type!=="*").map(e=>e.text+(e.note&&e.note.ph&&e.note.ph.length?" ("+e.note.ph.length+" foto"+(e.note.ph.length>1?"s":"")+")":""));
+    const to=[...itemAreas(s,i,x)].map(id=>(areas.find(a=>a.id===id)||{}).name).filter(Boolean);
+    out.push({sector:s.n,space:i.n,det,to,k:key(s.id,i.id)});}));
+  return out;
+}
+function urgentText(r=round){
+  const u=urgentList(r);
+  let t="🔴 URGENTES · "+sedeName+" · "+fmtDate(r.date)+" ("+u.length+")\n";
+  u.forEach(x=>{t+="\n"+x.sector+" › "+x.space+"\n"+x.det.map(d=>"    · "+d).join("\n")+(x.det.length?"\n":"")+"    → "+(x.to.join(", ")||"sin área asignada")+"\n"});
+  return t;
+}
 function areaReport(a,r=round){
   const blocks=[];let count=0;
   sectors.forEach(s=>{const lines=[];
@@ -557,7 +571,7 @@ function areaReport(a,r=round){
     l.ph.forEach(p=>photos.push(p));});});
   if(!count)body+="\nSin puntos pendientes para tu área en este recorrido.\n";
   body+="\nGracias.\nGym Data · Recorrido";
-  return{count,subj,body,photos};
+  return{count,urgent:urg.length,subj,body,photos};
 }
 function waNumber(p){
   let d=String(p||"").replace(/\D/g,"");if(!d)return"";d=d.replace(/^00/,"");
@@ -573,8 +587,10 @@ function waLink(a,r){
 }
 function renderInf(){
   const s=stats();const closed=round.status==="closed";
+  const UL=urgentList();
   let h=`<h2>Resumen del recorrido del ${fmtDate(round.date)}</h2>
   <div class="card"><div class="kpis">
+    <div class="kpi"><b style="color:${UL.length?"var(--bad)":"inherit"}">🔴 ${UL.length}</b><span>${UL.length===1?"punto urgente":"puntos urgentes"}</span></div>
     <div class="kpi"><b>${s.done}/${s.total}</b><span>espacios revisados</span></div>
     <div class="kpi"><b style="color:var(--bad)">${s.fd+s.ff}</b><span>fallas de funcionamiento (${s.ff} fuera de servicio)</span></div>
     <div class="kpi"><b style="color:var(--warn)">${s.lr+s.ld}</b><span>con limpieza a mejorar (${s.ld} sucios)</span></div>
@@ -585,10 +601,15 @@ function renderInf(){
     <button class="btn pri" data-act="close">${closed?"Recorrido cerrado ✓ (reabrir)":"Cerrar recorrido"}</button>
     <button class="btn" data-act="xlsx">Descargar Excel con fotos</button>
   </div></div>
+  <h2>🔴 Urgentes de todo el recorrido (${UL.length})</h2>
+  <div class="card" style="border-color:${UL.length?"var(--bad)":"var(--line)"}">
+  ${UL.length?`<p class="hint" style="color:var(--muted);text-shadow:none;margin-top:0">Todo lo marcado como urgente, sea del área que sea. Cada área también lo recibe arriba de su propio informe.</p>`+UL.map(x=>`<div style="padding:8px 0;border-top:1px solid var(--line)"><b>${esc(x.sector)} › ${esc(x.space)}</b>${x.det.length?`<div>${x.det.map(d=>"· "+esc(d)).join("<br>")}</div>`:""}<div class="hint" style="margin:2px 0 0;color:var(--muted);text-shadow:none">Va a: ${esc(x.to.join(", ")||"sin área asignada")}</div></div>`).join("")
+  +`<div class="acts" style="margin-top:10px"><button class="btn" data-act="urgcopy">Copiar urgentes</button><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="https://wa.me/?text=${encodeURIComponent(urgentText())}" target="_blank" rel="noopener">Enviar por WhatsApp</a><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="mailto:?subject=${encodeURIComponent("[URGENTE] "+sedeName+" "+fmtDate(round.date))}&body=${encodeURIComponent(urgentText())}" target="_blank" rel="noopener">Abrir en mi correo</a></div>`
+  :`<div class="empty" style="margin:0">No hay puntos urgentes en este recorrido.</div>`}</div>
   <h2>Informes por área</h2><p class="hint">Cada área recibe solo lo que le corresponde según el tipo de cada nota (mantenimiento o limpieza). Los destinatarios se cargan en Transversales.</p>`;
   areas.forEach(a=>{
     const r=areaReport(a);const mail=/^\S+@\S+\.\S+$/.test(a.email||"");const wl=waLink(a,r);
-    h+=`<div class="card" data-a="${esc(a.id)}"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b style="font-family:var(--font-d)">${esc(a.name)}</b><span class="pill ${r.count?"bad":"ok"}">${r.count} punto${r.count!==1?"s":""}</span></div>
+    h+=`<div class="card" data-a="${esc(a.id)}"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b style="font-family:var(--font-d)">${esc(a.name)}</b><span class="pill ${r.count?"bad":"ok"}">${r.urgent?"🔴 "+r.urgent+" urgente"+(r.urgent!==1?"s":"")+" · ":""}${r.count} punto${r.count!==1?"s":""}</span></div>
     <div class="hint">${mail?"Para: "+esc(a.email):"Sin email cargado (completalo en Transversales)"}${a.resp?" · "+esc(a.resp):""}${a.phone?" · WhatsApp: "+esc(a.phone):""}</div>
     ${r.count?`<pre class="rep">${esc(r.body)}</pre>
     <div class="acts">${r.photos.length&&navigator.share?`<button class="btn pri" data-act="prep" data-a="${esc(a.id)}">📷 Preparar fotos (${r.photos.length})</button>`:""}
@@ -872,6 +893,10 @@ async function exportXlsx(btn){
       if(x.l)row.getCell(4).fill=x.l==="ok"?XOK:x.l==="reg"?XWARN:XBAD;
       (x.notes||[]).forEach(n=>(n.ph||[]).forEach(u=>photos.push({u,s:s.n,i:i.n,t:NT[n.t],txt:n.txt||""})));
     }));
+    const wu=wb.addWorksheet("Urgentes");[26,32,60,40].forEach((w,i)=>wu.getColumn(i+1).width=w);
+    const hu=wu.getRow(1);hu.values=["Sector","Espacio","Detalle","Se deriva a"];hu.font={bold:true,color:{argb:"FFFFFFFF"}};hu.eachCell(c=>c.fill=XF("FFD92D20"));
+    const UL2=urgentList();UL2.forEach(x=>{const r2=wu.addRow([x.sector,x.space,x.det.join("\n"),x.to.join(" / ")]);r2.alignment={vertical:"top",wrapText:true}});
+    if(!UL2.length)wu.addRow(["No hay puntos urgentes en este recorrido."]);
     const wp=wb.addWorksheet("Fotos",{views:[{state:"frozen",ySplit:1}]});
     [26,32,16,46,48].forEach((w,i)=>wp.getColumn(i+1).width=w);
     const h2=wp.getRow(1);h2.values=["Sector","Espacio","Tipo de nota","Nota","Foto"];h2.font={bold:true,color:{argb:"FFFFFFFF"}};h2.eachCell(c=>c.fill=XF("FF1F4FD8"));
@@ -921,6 +946,7 @@ document.addEventListener("click",async e=>{
   else if(act==="close"){round.status=round.status==="closed"?"open":"closed";logEv("ronda",round.status==="closed"?"Cerró el recorrido":"Reabrió el recorrido");queueSave();render();toast(round.status==="closed"?"Recorrido cerrado":"Recorrido reabierto")}
   else if(act==="xlsx"){exportXlsx(b)}
   else if(act==="logxlsx"){exportLogXlsx(b)}
+  else if(act==="urgcopy"){const t=urgentText();try{await navigator.clipboard.writeText(t);toast("Urgentes copiados")}catch(e){toast("No se pudo copiar")}}
   else if(act==="copy"){const a=areas.find(x=>x.id===b.dataset.a),r=areaReport(a);
     try{await navigator.clipboard.writeText(r.subj+"\n\n"+r.body);toast("Informe copiado")}catch(err){
       const pre=b.closest(".card").querySelector("pre");if(pre){const rg=document.createRange();rg.selectNodeContents(pre);const s=getSelection();s.removeAllRanges();s.addRange(rg)}toast("Seleccionado: copialo con tu teclado")}}
