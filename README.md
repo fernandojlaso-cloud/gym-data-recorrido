@@ -20,7 +20,7 @@ Sitio estático (HTML + supabase-js), sin build.
 
 ## Informe
 
-El informe se baja en **Excel** (hoja Recorrido + hoja Fotos con cada foto rotulada con sector, espacio y tipo). Para WhatsApp, "Preparar fotos" estampa el rótulo en cada imagen y las envía en tandas de 10 (límite del navegador).
+El informe se baja en **Excel** (hoja Recorrido + hoja Fotos con cada foto rotulada con sector, espacio y tipo). Para WhatsApp y correo se arma un PDF y un Excel por área (ver “Estadísticas, alcance por área y máquinas”).
 
 ## Varios gimnasios
 
