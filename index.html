@@ -153,6 +153,7 @@ details summary{cursor:pointer;font-weight:600;font-size:13px}
   <div class="bar"><i id="barfill"></i></div>
   <div class="meta"><label for="fecha">Fecha</label><input type="date" id="fecha"><span id="progTxt"></span><span id="saveTxt"></span><span id="who"></span><button class="btn sm" id="refresh" type="button" hidden>↻ Actualizar</button><button class="btn sm" id="logout" type="button" hidden>Salir</button></div>
   <div class="tabs" role="tablist">
+    <button role="tab" id="t-est" aria-selected="false" data-tab="est" hidden>Estadística</button>
     <button role="tab" id="t-rec" aria-selected="true" data-tab="rec">Recorrido</button>
     <button role="tab" id="t-inf" aria-selected="false" data-tab="inf">Informe</button>
     <button role="tab" id="t-tra" aria-selected="false" data-tab="tra">Transversales</button>
@@ -322,10 +323,13 @@ async function saveNow(){
   if(!rounds.some(r=>r.id===round.id))rounds.unshift(round);
 }
 let areasT=null;
-function saveAreas(){if(!isAdmin)return;clearTimeout(areasT);areasT=setTimeout(async()=>{
-  try{const {error}=await sb.from("gd_config").upsert({gym_id:me.gym_id,key:"areas",data:{list:areas,sede:sedeName},updated_at:new Date().toISOString()},{onConflict:"gym_id,key"});if(error)throw error}catch(e){setSave("No se pudo guardar")}},600)}
-function queueStruct(){if(!isAdmin)return;clearTimeout(structT);structT=setTimeout(async()=>{
-  try{const {error}=await sb.from("gd_config").upsert({gym_id:me.gym_id,key:"sectors",data:{list:sectors},updated_at:new Date().toISOString()},{onConflict:"gym_id,key"});if(error)throw error}catch(e){setSave("No se pudo guardar")}},600)}
+async function doSaveAreas(){areasT=null;
+  try{const {error}=await sb.from("gd_config").upsert({gym_id:me.gym_id,key:"areas",data:{list:areas,sede:sedeName},updated_at:new Date().toISOString()},{onConflict:"gym_id,key"});if(error)throw error}catch(e){setSave("No se pudo guardar")}}
+async function doSaveStruct(){structT=null;
+  try{const {error}=await sb.from("gd_config").upsert({gym_id:me.gym_id,key:"sectors",data:{list:sectors},updated_at:new Date().toISOString()},{onConflict:"gym_id,key"});if(error)throw error}catch(e){setSave("No se pudo guardar")}}
+function saveAreas(){if(!isAdmin)return;clearTimeout(areasT);areasT=setTimeout(doSaveAreas,600)}
+function queueStruct(){if(!isAdmin)return;clearTimeout(structT);structT=setTimeout(doSaveStruct,600)}
+async function flushCfg(){if(areasT){clearTimeout(areasT);await doSaveAreas()}if(structT){clearTimeout(structT);await doSaveStruct()}}
 const allSectors=()=>isAdmin?sectors:(fullSectors||sectors);
 async function loadItems(r){
   const {data,error}=await sb.from("gd_items").select("sector_id,data").eq("round_id",r.id);if(error)throw error;
@@ -351,6 +355,7 @@ async function loadAll(){
 }
 async function refreshAll(){
   if(saveT)await saveNow();
+  await flushCfg();
   const id=round&&!round.noOpen?round.id:null,keep=new Set(open);
   try{
     await loadAll();
@@ -478,10 +483,14 @@ function chipsHTML(s,i,k,x){
   const eff=itemAreas(s,i,x);
   return `<div style="margin-top:8px"><div class="lbl">Se deriva a (tocá para sumar o quitar)</div><div class="chips">${areas.map(a=>`<button class="chip" data-act="to" data-k="${esc(k)}" data-a="${esc(a.id)}" aria-pressed="${eff.has(a.id)}">${esc(a.name)}</button>`).join("")}</div></div>`;
 }
+function renderEst(){
+  if(round.noOpen){$("#main").innerHTML=`<div class="card"><b>No hay un recorrido abierto.</b></div>`;return}
+  $("#main").innerHTML=`<h2>Cómo viene el recorrido</h2><p class="hint">Se calcula con lo que cargó el equipo. Tocá “↻ Actualizar” para traer lo último.</p><div id="statsBox"></div>`;
+}
 function renderRec(){
   if(round.noOpen){$("#main").innerHTML=`<div class="card"><b>No hay un recorrido abierto.</b><p class="hint" style="color:var(--muted);text-shadow:none">La dirección todavía no inició el recorrido de esta quincena. Cuando lo haga, tocá “↻ Actualizar”.</p></div>`;updateProgress();return}
   if(edit&&isAdmin){renderEdit();return}
-  $("#main").innerHTML=`${isAdmin?`<h2>Cómo viene el recorrido</h2><div id="statsBox"></div><div class="acts" style="margin:12px 0 0"><button class="btn" data-act="editon">✎ Editar sectores y espacios</button></div>`:""}
+  $("#main").innerHTML=`${isAdmin?`<div class="acts" style="margin:12px 0 0"><button class="btn" data-act="editon">✎ Editar sectores y espacios</button></div>`:""}
   <p class="hint">Recorrido quincenal. En cada espacio marcá cómo funciona y cómo está la limpieza. Si hay algo para reportar, agregá una nota o foto y elegí si es de Mantenimiento o de Limpieza: así llega al área correcta.</p>`+sectors.map(sectorHTML).join("")+(isAdmin?`<div class="card"><div class="lbl">Nuevo sector</div><div class="erow"><input type="text" id="newsec" data-edit="newsec" placeholder="Nombre del sector (ej: Salón 3)"><button class="btn sm pri" data-act="sadd">Agregar</button></div></div>`:"")+
    `<div class="card">${isAdmin?`<button class="btn pri" data-act="goinf" style="width:100%">Terminar recorrido y armar informes</button>`:`<button class="btn pri" data-act="finish" style="width:100%">Terminé mi recorrido</button>`}</div>`;
   updateProgress();
@@ -543,7 +552,7 @@ async function enterGym(){
   setSave("Cargando…");
   try{if(saveT)await saveNow();await flushLog()}catch(e){}
   const {data:p}=await sb.from("gd_perfiles").select("*").eq("user_id",me.user_id).maybeSingle();if(p)me=p;
-  isAdmin=true;edit=false;setup={mode:"choose",draft:null,err:""};lastSaved={};perfiles=[];logRows=[];renKey=null;tab=noGym()?"gym":"rec";
+  isAdmin=true;edit=false;setup={mode:"choose",draft:null,err:""};lastSaved={};perfiles=[];logRows=[];renKey=null;tab=noGym()?"gym":"est";
   if(!me.gym_id){gym=null;sectors=[];round=newRound();round.noOpen=true}
   else{
     const g=await sb.from("gd_gimnasios").select("*").eq("id",me.gym_id).maybeSingle();gym=g.data||{id:me.gym_id,nombre:me.gym_id,configurado:true};
@@ -829,11 +838,11 @@ function render(){
   document.querySelector(".tabs").hidden=needsSetup();
   if(needsSetup()){$("#sedeLbl").textContent=(gym?gym.nombre:"")+" · configuración inicial";$("#fecha").hidden=true;renderSetup();return}
   $("#fecha").hidden=false;
-  if(!isAdmin&&(tab==="inf"||tab==="tra"||tab==="eq"))tab="rec";
+  if(!isAdmin&&(tab==="est"||tab==="inf"||tab==="tra"||tab==="eq"))tab="rec";
   $("#sedeLbl").textContent="Sede "+sedeName+" · quincenal";
   $("#fecha").value=round.date;
   document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===tab));
-  if(tab==="rec")renderRec();else if(tab==="inf")renderInf();else if(tab==="tra")renderTra();else if(tab==="eq")renderEq();else renderLog();
+  if(tab==="est")renderEst();else if(tab==="rec")renderRec();else if(tab==="inf")renderInf();else if(tab==="tra")renderTra();else if(tab==="eq")renderEq();else renderLog();
   updateProgress();
 }
 
@@ -1084,7 +1093,7 @@ async function exportXlsx(btn,aid){
 
 /* ---------- Eventos ---------- */
 document.addEventListener("click",async e=>{
-  const tb=e.target.closest(".tabs button");if(tb){tab=tb.dataset.tab;if(tab!=="rec")edit=false;if(tab==="inf")await refreshAll();render();window.scrollTo({top:0});return}
+  const tb=e.target.closest(".tabs button");if(tb){tab=tb.dataset.tab;if(tab!=="rec")edit=false;if(tab==="inf"||tab==="est")await refreshAll();render();window.scrollTo({top:0});return}
   const b=e.target.closest("[data-act]");if(!b)return;const act=b.dataset.act;const sid=b.dataset.s,k=b.dataset.k,nid=b.dataset.n;
   if(act==="toggle"){open.has(sid)?open.delete(sid):open.add(sid);rerenderSector(sid)}
   else if(act==="set"){const x=it(k),g=b.dataset.g,v=b.dataset.v;x[g]=x[g]===v?null:v;logEv("marca",lbl(k)+" · "+(g==="f"?"Funcionamiento":"Limpieza")+": "+(x[g]?(g==="f"?FL:LL)[x[g]]:"sin marca"),secName(k));queueSave();rerenderRow(k)}
@@ -1248,7 +1257,7 @@ function loginMsg(t){$("#loginMsg").textContent=t||""}
 function showGate(title,text){$("#login").hidden=true;$("#pendT").textContent=title;$("#pendP").textContent=text;$("#pend").hidden=false}
 function applyRoleUI(){
   $("#who").textContent=whoOf(me)+(me.nombre&&me.cargo?" · "+me.nombre:"");
-  const sg=noGym(),vis={rec:!sg,inf:isAdmin&&!sg,tra:isAdmin&&!sg,eq:isAdmin&&!sg,log:!sg,gym:isSuper};
+  const sg=noGym(),vis={est:isAdmin&&!sg,rec:!sg,inf:isAdmin&&!sg,tra:isAdmin&&!sg,eq:isAdmin&&!sg,log:!sg,gym:isSuper};
   Object.keys(vis).forEach(t=>{const b=document.querySelector(`.tabs button[data-tab="${t}"]`);if(b)b.hidden=!vis[t]});
   $("#fecha").disabled=!isAdmin;
   $("#logout").hidden=false;$("#refresh").hidden=sg;
@@ -1285,6 +1294,7 @@ async function start(){
   try{localStorage.setItem("gd-gym",gym.nombre)}catch(e){}
   applyRoleUI();
   try{await loadAll()}catch(e){console.warn(e);round=newRound();round.noOpen=true;toast("No se pudieron cargar los datos. ¿Corriste schema.sql?")}
+  if(isAdmin&&tab==="rec")tab="est";
   setupDictation();render();setSave("Guardado en la nube");
   logEv("acceso","Inició sesión");
 }
