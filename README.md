@@ -34,3 +34,11 @@ El informe se baja en **Excel** (hoja Recorrido + hoja Fotos con cada foto rotul
 ## Urgente
 
 Cada espacio tiene un botón **🔴 Urgente**. Los espacios urgentes salen primero en todos los informes (bloque “URGENTES · ALTA PRIORIDAD”), el asunto del mail lleva “[URGENTE]”, el sector muestra cuántos hay y el Excel tiene la columna Prioridad.
+
+## Estadísticas, alcance por área y máquinas
+- **Primera página (solo dirección):** arriba va “Cumplimiento del recorrido” (espacios con funcionamiento y limpieza marcados sobre el total, y qué sectores tienen espacios sin ver). Debajo, una tarjeta por transversal: pendientes sobre relevados, urgentes y desglose por sector. Un espacio está pendiente para un área mientras le llegue algún punto; el avance de los trabajos queda para otra etapa.
+- **Sectores que atiende (Transversales):** cada área tiene un alcance. Define el total de su estadística y qué sectores entran en su PDF y su Excel. Predeterminado: Mantenimiento propio, Limpieza y las demás, todos; Mantenimiento de máquinas, los sectores marcados “de máquinas”; Tapicero, el sector de máquinas mecánicas.
+- **¿A quién corresponde?** En los sectores de máquinas, cada espacio y cada nota de mantenimiento se asigna a Mant. propio, Mant. de máquinas o Ambos (por defecto, Mant. de máquinas). Con la tilde “Tapicería” en una área, el botón **Tapizar** aparece en los espacios de los sectores que esa área atiende y los envía a su informe. Se agrega el área Tapicero sola si el gimnasio tiene sectores de máquinas.
+- **PDF para WhatsApp:** cada área genera un PDF con urgentes primero, sus sectores y cada foto con “Sector > Espacio / tipo: texto”. En el celular se comparte por el menú de compartir; en la compu se descarga y se adjunta en el chat. Reemplaza al texto largo y a las fotos por tandas.
+- **Correo:** el borrador `.eml` lleva un Excel adjunto solo con los sectores del área (hojas Urgentes, Pendientes, Recorrido y Fotos). “Descargar Excel con fotos” del resumen sigue siendo el recorrido completo.
+- Datos: se agregan `d` (a quién corresponde) y `tp` (tapizar) a cada espacio y nota, y `scope` a cada área. No hay cambios de SQL.

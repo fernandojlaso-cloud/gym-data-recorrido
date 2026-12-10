@@ -111,6 +111,26 @@ html,body{margin:0}
 #loginMsg{font-size:13px;color:var(--muted);min-height:18px}
 select,.field input[type=date]{font:14px var(--font-b);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:9px;width:100%;min-width:0}
 details summary{cursor:pointer;font-weight:600;font-size:13px}
+.btn.tapb[aria-pressed="true"]{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+.st{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0}
+.st .hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.st .tt{font:600 15px var(--font-d);margin:0}
+.st .sub{font-size:12.5px;color:var(--muted);margin:2px 0 8px}
+.st .pc{font:600 14px var(--font-d);color:var(--bad)}
+.st .tr{height:8px;background:var(--surface2);border-radius:3px;overflow:hidden;margin-bottom:8px}
+.st .tr i{display:block;height:100%;background:var(--bad)}
+.st.okc .pc{color:var(--ok)}.st.okc .tr i{background:var(--ok)}
+.st.wn .pc{color:var(--warn)}.st.wn .tr i{background:var(--warn)}
+.st .sr{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:6px 0;border-top:1px solid var(--line)}
+.st .sr span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.st .sr .n{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.st .sr .p{font-weight:600;min-width:40px;text-align:right;font-variant-numeric:tabular-nums}
+.st .more{all:unset;color:var(--accent);font-size:13px;cursor:pointer;margin-top:6px;display:inline-block}
+.st .more:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.st .tg{font-size:11px;color:var(--muted);background:var(--surface2);border-radius:6px;padding:1px 7px}
+.stg{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.stg .st{margin:0}
+.rep-note{font-size:12px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -148,6 +168,7 @@ details summary{cursor:pointer;font-weight:600;font-size:13px}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="config.js"></script>
 <script>
 /* ---------- Datos base (tomados del Excel "Control de instalaciones, máquinas y limpieza") ---------- */
@@ -221,13 +242,15 @@ function normRound(r){
 
 /* ---------- Derivación: cada entrada (falla, limpieza, nota) viaja según su tipo ---------- */
 const norm=t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-function areasFor(sec,name,type,extra){
-  const out=new Set(),txt=norm(name+" "+sec.n+" "+(extra||""));
+const destOf=(x,n)=>(n&&n.d)||(x&&x.d)||"maq";
+function areasFor(sec,name,type,extra,d,tp){
+  const out=new Set(),txt=norm(name+" "+sec.n+" "+(extra||"")),dd=sec.maq?(d||"maq"):"";
   areas.forEach(a=>{const r=a.rules||{};
     if(r.all)out.add(a.id);
-    if(type==="mant"&&r.maint&&!sec.maq)out.add(a.id);
-    if(type==="mant"&&r.maqs&&sec.maq)out.add(a.id);
+    if(type==="mant"&&r.maint&&(!sec.maq||dd==="mant"||dd==="ambos"))out.add(a.id);
+    if(type==="mant"&&r.maqs&&sec.maq&&(dd==="maq"||dd==="ambos"))out.add(a.id);
     if(type==="limp"&&r.clean)out.add(a.id);
+    if((type==="tap"||tp)&&r.tap)out.add(a.id);
     if(r.kw&&String(r.kw).split(",").map(s=>norm(s).trim()).filter(Boolean).some(k=>txt.includes(k)))out.add(a.id);
   });
   return out;
@@ -235,22 +258,41 @@ function areasFor(sec,name,type,extra){
 function adjust(set,x){(x.add||[]).forEach(a=>set.add(a));(x.rem||[]).forEach(a=>set.delete(a));return set}
 function entries(x){
   const e=[];
-  if(x.u)e.push({kind:"u",type:"*",sev:-1,text:"URGENTE (prioridad alta)"});
-  if(x.f==="off"||x.f==="def")e.push({kind:"f",type:"mant",sev:x.f==="off"?0:1,text:"Funcionamiento: "+FL[x.f]});
+  if(x.u)e.push({kind:"u",type:"*",sev:-1,text:"URGENTE (prioridad alta)",d:x.d});
+  if(x.f==="off"||x.f==="def")e.push({kind:"f",type:"mant",sev:x.f==="off"?0:1,text:"Funcionamiento: "+FL[x.f],d:x.d});
   if(x.l==="reg"||x.l==="dirty")e.push({kind:"l",type:"limp",sev:2,text:"Limpieza: "+LL[x.l]});
+  if(x.tp)e.push({kind:"t",type:"tap",sev:2,text:"Tapizar"});
   (x.notes||[]).forEach(n=>{
     const t=(n.txt||"").replace(/\s+/g," ").trim(),hasPh=(n.ph||[]).length>0;
-    if(t||hasPh){e.push({kind:"n",type:n.t,sev:3,text:"["+NT[n.t]+"] "+(t||"Ver foto adjunta"),note:n});return}
+    if(t||hasPh||n.tp){e.push({kind:"n",type:n.t,sev:3,text:"["+NT[n.t]+"] "+(t||(hasPh?"Ver foto adjunta":"Tapizar"))+(n.tp&&t?" (tapizar)":""),note:n,d:destOf(x,n),tp:!!n.tp});return}
     /* nota vacía: no se informa "sin texto"; se informa el estado real, o que falta calificar */
     const miss=[];if(!x.f)miss.push("Funcionamiento");if(!x.l)miss.push("Limpieza");
-    if(miss.length&&!e.some(z=>z.kind==="q"))e.push({kind:"q",type:n.t,sev:2.5,text:"Sin calificar: falta marcar "+miss.join(" y ")});
+    if(miss.length&&!e.some(z=>z.kind==="q"))e.push({kind:"q",type:n.t,sev:2.5,text:"Sin calificar: falta marcar "+miss.join(" y "),d:x.d});
   });
   return e;
 }
 function entryAreas(s,i,x,e){
-  if(e.type==="*"){const u=new Set();entries(x).filter(z=>z.type!=="*").forEach(z=>entryAreas(s,i,x,z).forEach(a=>u.add(a)));if(!u.size)areasFor(s,i.n,"mant").forEach(a=>u.add(a));return adjust(u,x)}
-  return adjust(areasFor(s,i.n,e.type,e.note&&e.note.txt),x)}
-function itemAreas(s,i,x){const u=new Set();entries(x).forEach(e=>{if(e.type!=="*")areasFor(s,i.n,e.type,e.note&&e.note.txt).forEach(a=>u.add(a))});if(!u.size&&x.u)areasFor(s,i.n,"mant").forEach(a=>u.add(a));return adjust(u,x)}
+  if(e.type==="*"){const u=new Set();entries(x).filter(z=>z.type!=="*").forEach(z=>entryAreas(s,i,x,z).forEach(a=>u.add(a)));if(!u.size)areasFor(s,i.n,"mant",null,x.d).forEach(a=>u.add(a));return adjust(u,x)}
+  return adjust(areasFor(s,i.n,e.type,e.note&&e.note.txt,e.d,e.tp),x)}
+function itemAreas(s,i,x){const u=new Set();entries(x).forEach(e=>{if(e.type!=="*")areasFor(s,i.n,e.type,e.note&&e.note.txt,e.d,e.tp).forEach(a=>u.add(a))});if(!u.size&&x.u)areasFor(s,i.n,"mant",null,x.d).forEach(a=>u.add(a));return adjust(u,x)}
+
+/* ---------- Alcance de cada área: qué sectores atiende ---------- */
+function areaScope(a){
+  const all=sectors,r=a.rules||{};
+  if(a.scope==="all")return all;
+  if(Array.isArray(a.scope)){const st=new Set(a.scope);return all.filter(s=>st.has(s.id))}
+  if(r.tap){const m=all.filter(s=>s.maq&&/mecanic/.test(norm(s.n)));return m.length?m:all.filter(s=>s.maq)}
+  if(r.maqs&&!r.maint&&!r.clean&&!r.all)return all.filter(s=>s.maq);
+  return all;
+}
+const tapArea=()=>areas.find(a=>a.rules&&a.rules.tap);
+const canTap=s=>{const a=tapArea();return !!a&&areaScope(a).some(z=>z.id===s.id)};
+function ensureAreas(secs,nosave){
+  if(!(secs||[]).some(s=>s.maq)||areas.some(a=>a.rules&&a.rules.tap))return;
+  const ex=areas.find(a=>/tapic/.test(norm(a.name)));
+  if(ex){ex.rules=ex.rules||{};ex.rules.tap=1}else areas.push({id:"tap",name:"Tapicero",resp:"",email:"",rules:{tap:1}});
+  if(!nosave)saveAreas();
+}
 
 /* ---------- Persistencia (Supabase) ---------- */
 function setSave(t){$("#saveTxt").textContent=t}
@@ -298,7 +340,7 @@ async function loadAll(){
     if(r.key==="areas"){if(r.data.list)areas=clone(r.data.list);if(r.data.sede)sedeName=r.data.sede}
     if(r.key==="sectors"&&r.data.list&&r.data.list.length)sectors=clone(r.data.list);
   });
-  fullSectors=sectors;
+  fullSectors=sectors;ensureAreas(fullSectors);
   if(!isAdmin){const al=new Set(me.sectores||[]);sectors=fullSectors.filter(s=>al.has(s.id))}
   const rs=await sb.from("gd_rondas").select("id,data,created").order("created",{ascending:false}).limit(60);if(rs.error)throw rs.error;
   rounds=(rs.data||[]).map(r=>({id:r.id,date:(r.data&&r.data.date)||today(),status:(r.data&&r.data.status)||"open",created:r.created,items:{},loaded:false}));
@@ -328,9 +370,47 @@ function stats(r=round){
     notes+=(x.notes||[]).length;}));
   return{total,done,fo,fd,ff,lo,lr,ld,notes,issues:fd+ff+lr+ld};
 }
+function coverage(r=round){
+  let total=0,done=0;const miss=[];
+  sectors.forEach(s=>{let m=0;s.i.forEach(i=>{total++;const x=r.items[key(s.id,i.id)];if(x&&x.f&&x.l)done++;else m++});if(m)miss.push({s,m,t:s.i.length})});
+  return{total,done,miss};
+}
+function areaStats(a,r=round){
+  const sc=areaScope(a);let total=0,pend=0,urg=0;const rows=[],spaces=[];
+  sc.forEach(s=>{let p=0;
+    s.i.forEach(i=>{total++;const x=r.items[key(s.id,i.id)];if(!x)return;
+      const es=entries(x).filter(e=>e.kind!=="q"&&entryAreas(s,i,x,e).has(a.id));
+      if(!es.length)return;p++;pend++;if(x.u)urg++;spaces.push({s,i})});
+    rows.push({s,p,t:s.i.length});});
+  return{a,total,pend,urg,pct:total?Math.round(pend*100/total):0,rows,spaces,nsec:sc.length};
+}
+let statsMore=new Set();
+function statsHTML(){
+  const cv=coverage(),pc=cv.total?Math.round(cv.done*100/cv.total):0,cls=pc>=90?"okc":"wn";
+  const cm=cv.miss.slice().sort((p,q)=>q.m-p.m),moreCv=statsMore.has("_cv"),showCv=moreCv?cm:cm.slice(0,4);
+  let h=`<div class="st ${cls}"><div class="hd"><p class="tt">Cumplimiento del recorrido</p><span class="pc">${pc}%</span></div>
+    <p class="sub">${cv.done} de ${cv.total} espacios supervisados${cv.total-cv.done?` · faltan ${cv.total-cv.done}`:" · recorrido completo"}</p>
+    <div class="tr"><i style="width:${pc}%"></i></div>`+
+    showCv.map(m=>`<div class="sr"><span>${esc(m.s.n)}</span><span class="n">${m.m} de ${m.t} sin ver</span></div>`).join("")+
+    (cm.length>4?`<button class="more" data-act="statmore" data-id="_cv">${moreCv?"Mostrar menos":"Ver los "+cm.length+" sectores incompletos"}</button>`:"")+`</div><div class="stg">`;
+  areas.forEach(a=>{
+    const st=areaStats(a);if(!st.total)return;
+    const more=statsMore.has(a.id),single=st.nsec===1;
+    const list=single?st.spaces.map(z=>({n:z.i.n,t:"pend"})):st.rows.slice().sort((p,q)=>q.p-p.p).map(z=>({n:z.s.n,p:z.p,t:z.t}));
+    const shown=more?list:list.slice(0,4);
+    h+=`<div class="st"><div class="hd"><p class="tt">${esc(a.name)}</p><span class="pc">${st.pct}%</span></div>
+      <p class="sub">${st.pend} pendiente${st.pend!==1?"s":""} de ${st.total} relevados${st.urg?` · ${st.urg} urgente${st.urg!==1?"s":""}`:""}<br><span class="tg">${st.nsec===sectors.length?"Todos los sectores":st.nsec===1?esc(areaScope(a)[0].n):st.nsec+" sectores"}</span></p>
+      <div class="tr"><i style="width:${Math.max(st.pct,st.pend?1:0)}%"></i></div>`+
+      shown.map(z=>z.t==="pend"?`<div class="sr"><span>${esc(z.n)}</span><span class="n">pendiente</span></div>`:`<div class="sr"><span>${esc(z.n)}</span><span class="n">${z.p} / ${z.t}</span><span class="p">${z.t?Math.round(z.p*100/z.t):0}%</span></div>`).join("")+
+      (single&&!list.length?`<div class="sr"><span class="n">Sin pendientes</span></div>`:"")+
+      (list.length>4?`<button class="more" data-act="statmore" data-id="${esc(a.id)}">${more?"Mostrar menos":"Ver los "+list.length+(single?" espacios":" sectores")}</button>`:"")+`</div>`;
+  });
+  return h+`</div>`;
+}
 function updateProgress(){
   const s=stats();$("#barfill").style.width=(s.total?s.done/s.total*100:0)+"%";
   $("#progTxt").textContent=s.done+" de "+s.total+" espacios revisados";
+  const bx=$("#statsBox");if(bx)bx.innerHTML=statsHTML();
 }
 
 /* ---------- Pestaña Recorrido ---------- */
@@ -355,6 +435,8 @@ function sectorBody(s){
       <div class="lbl" style="margin-top:10px">Nombre del sector</div>
       <div class="erow"><input type="text" aria-label="Nombre del sector" data-edit="sname" data-s="${esc(s.id)}" value="${esc(s.n)}"><button class="btn sm" data-act="ssdel" data-s="${esc(s.id)}">Eliminar sector</button></div></div>`:"");
 }
+const DESTS=[["mant","Mant. propio"],["maq","Mant. de máquinas"],["ambos","Ambos"]];
+const destSeg=(act,k,nid,cur)=>`<div class="seg" role="group">`+DESTS.map(([v,t])=>`<button class="sel" data-act="${act}" data-k="${esc(k)}"${nid?` data-n="${nid}"`:""} data-v="${v}" aria-pressed="${cur===v}">${t}</button>`).join("")+`</div>`;
 function rowHTML(s,i){
   const k=key(s.id,i.id),x=round.items[k]||blank();
   const seg=(grp,opts,cur)=>`<div class="seg" role="group">`+opts.map(([v,t,c])=>`<button class="${c}" data-act="set" data-g="${grp}" data-v="${v}" data-k="${esc(k)}" aria-pressed="${cur===v}">${t}</button>`).join("")+`</div>`;
@@ -366,22 +448,26 @@ function rowHTML(s,i){
       <div><div class="lbl">Funcionamiento</div>${seg("f",[["ok","Bien","ok"],["def","Mal","reg"],["off","Fuera","bad"]],x.f)}</div>
       <div><div class="lbl">Limpieza</div>${seg("l",[["ok","Limpio","ok"],["reg","Malo","reg"],["dirty","Sucio","bad"]],x.l)}</div>
     </div>
+    ${s.maq?`<div style="margin-top:8px"><div class="lbl">¿A quién corresponde?</div>${destSeg("dest",k,"",x.d||"maq")}</div>`:""}
+    ${canTap(s)?`<div class="acts" style="margin-top:8px;align-items:center"><button class="btn sm tapb" data-act="tap" data-k="${esc(k)}" aria-pressed="${!!x.tp}">🧵 Tapizar</button><span class="dest">${x.tp?"Va al informe del tapicero":"Marcala si hay que tapizar esta máquina"}</span></div>`:""}
     ${(x.notes||[]).map(n=>noteHTML(s,i,k,x,n)).join("")}
     <div class="acts" style="margin-top:8px"><button class="btn sm" data-act="addnote" data-t="mant" data-k="${esc(k)}">🔧 + Nota de Mantenimiento</button><button class="btn sm" data-act="addnote" data-t="limp" data-k="${esc(k)}">🧹 + Nota de Limpieza</button></div>
     ${hasE?chipsHTML(s,i,k,x):""}</div>`;
 }
 function noteHTML(s,i,k,x,n){
   const listening=dict&&activeNote&&activeNote.nid===n.id&&dict.active&&dict.active();
-  const dest=[...adjust(areasFor(s,i.n,n.t,n.txt),x)].map(id=>(areas.find(a=>a.id===id)||{}).name).filter(Boolean);
+  const dest=[...adjust(areasFor(s,i.n,n.t,n.txt,destOf(x,n),n.tp),x)].map(id=>(areas.find(a=>a.id===id)||{}).name).filter(Boolean);
   const tb=(v,t)=>`<button class="sel" data-act="ntype" data-k="${esc(k)}" data-n="${n.id}" data-v="${v}" aria-pressed="${n.t===v}">${t}</button>`;
   return `<div class="note t-${n.t}" data-n="${n.id}">
     <div class="ntag">${n.t==="limp"?"🧹 NOTA DE LIMPIEZA":"🔧 NOTA DE MANTENIMIENTO"}</div>
     <div class="lbl">Cambiar tipo de nota</div>
     <div class="seg">${tb("mant","🔧 Mantenimiento")}${tb("limp","🧹 Limpieza")}</div>
+    ${s.maq&&n.t==="mant"?`<div class="lbl">¿A quién corresponde esta nota?</div>${destSeg("ndest",k,n.id,destOf(x,n))}`:""}
     <textarea id="obs-${n.id}" data-k="${esc(k)}" data-n="${n.id}" placeholder="Qué pasa (podés dictarlo con el micrófono)">${esc(n.txt)}</textarea>
     <div class="acts">
       ${dict?`<button class="btn mic" data-act="mic" data-k="${esc(k)}" data-n="${n.id}" data-on="${!!listening}">${listening?"■ Detener dictado":"🎙 Dictar"}</button>`:""}
       <button class="btn" data-act="photo" data-k="${esc(k)}" data-n="${n.id}">📷 Foto</button>
+      ${n.t==="mant"&&canTap(s)?`<button class="btn tapb" data-act="ntap" data-k="${esc(k)}" data-n="${n.id}" aria-pressed="${!!n.tp}">🧵 Tapizar</button>`:""}
       <button class="btn sm" data-act="delnote" data-k="${esc(k)}" data-n="${n.id}">Quitar nota</button><span class="live" id="live-${n.id}"></span>
     </div>
     ${n.ph&&n.ph.length?`<div class="thumbs">${n.ph.map((u,pi)=>`<div><img src="${esc(u)}" alt="Foto ${pi+1}"><button data-act="delph" data-k="${esc(k)}" data-n="${n.id}" data-p="${pi}" aria-label="Quitar foto">×</button></div>`).join("")}</div>`:""}
@@ -395,7 +481,7 @@ function chipsHTML(s,i,k,x){
 function renderRec(){
   if(round.noOpen){$("#main").innerHTML=`<div class="card"><b>No hay un recorrido abierto.</b><p class="hint" style="color:var(--muted);text-shadow:none">La dirección todavía no inició el recorrido de esta quincena. Cuando lo haga, tocá “↻ Actualizar”.</p></div>`;updateProgress();return}
   if(edit&&isAdmin){renderEdit();return}
-  $("#main").innerHTML=`${isAdmin?`<div class="acts" style="margin:12px 0 0"><button class="btn" data-act="editon">✎ Editar sectores y espacios</button></div>`:""}
+  $("#main").innerHTML=`${isAdmin?`<h2>Cómo viene el recorrido</h2><div id="statsBox"></div><div class="acts" style="margin:12px 0 0"><button class="btn" data-act="editon">✎ Editar sectores y espacios</button></div>`:""}
   <p class="hint">Recorrido quincenal. En cada espacio marcá cómo funciona y cómo está la limpieza. Si hay algo para reportar, agregá una nota o foto y elegí si es de Mantenimiento o de Limpieza: así llega al área correcta.</p>`+sectors.map(sectorHTML).join("")+(isAdmin?`<div class="card"><div class="lbl">Nuevo sector</div><div class="erow"><input type="text" id="newsec" data-edit="newsec" placeholder="Nombre del sector (ej: Salón 3)"><button class="btn sm pri" data-act="sadd">Agregar</button></div></div>`:"")+
    `<div class="card">${isAdmin?`<button class="btn pri" data-act="goinf" style="width:100%">Terminar recorrido y armar informes</button>`:`<button class="btn pri" data-act="finish" style="width:100%">Terminé mi recorrido</button>`}</div>`;
   updateProgress();
@@ -527,6 +613,7 @@ function renderSetup(){
 async function finishSetup(){
   clearTimeout(structT);
   if(!sectors.length||!sectors.some(x=>x.i.length)){toast("Cargá al menos un sector con un espacio");return false}
+  ensureAreas(sectors,true);
   try{
     const now=new Date().toISOString();
     let r=await sb.from("gd_config").upsert([{gym_id:me.gym_id,key:"sectors",data:{list:sectors},updated_at:now},{gym_id:me.gym_id,key:"areas",data:{list:areas,sede:sedeName},updated_at:now}],{onConflict:"gym_id,key"});if(r.error)throw r.error;
@@ -554,15 +641,19 @@ function urgentText(r=round){
   return t;
 }
 function areaReport(a,r=round){
-  const blocks=[];let count=0;
-  sectors.forEach(s=>{const lines=[];
+  const blocks=[],rows=[];let count=0;
+  areaScope(a).forEach(s=>{const lines=[];
     s.i.forEach(i=>{const x=r.items[key(s.id,i.id)];if(!x)return;
       const es=entries(x).filter(e=>entryAreas(s,i,x,e).has(a.id));if(!es.length)return;
-      count++;lines.push({i,es,urgent:!!x.u,sev:Math.min(...es.map(e=>e.sev)),ph:es.reduce((t,e)=>t.concat(e.note?(e.note.ph||[]).map(u=>({u,sector:s.n,space:i.n,type:NT[e.type],txt:(e.note.txt||"").replace(/\s+/g," ").trim()})):[]),[])});});
+      const ph=es.reduce((t,e)=>t.concat(e.note?(e.note.ph||[]).map(u=>({u,sector:s.n,space:i.n,type:NT[e.type],txt:(e.note.txt||"").replace(/\s+/g," ").trim()})):[]),[]);
+      const sev=Math.min(...es.map(e=>e.sev));
+      count++;lines.push({i,es,urgent:!!x.u,sev,ph});
+      rows.push({sector:s.n,space:i.n,urgent:!!x.u,sev,det:es.map(e=>e.text),np:ph.length});});
     lines.sort((p,q)=>p.sev-q.sev);if(lines.length)blocks.push({s,lines});});
+  rows.sort((p,q)=>(q.urgent?1:0)-(p.urgent?1:0));
   const urg=[];blocks.forEach(b=>{b.lines=b.lines.filter(l=>{if(l.urgent){urg.push({...l,label:b.s.n+" › "+l.i.n});return false}return true})});
   const shown=blocks.filter(b=>b.lines.length);
-  if(urg.length)shown.unshift({s:{n:"⚠ URGENTES · ALTA PRIORIDAD"},lines:urg});
+  if(urg.length)shown.unshift({s:{n:"⚠ URGENTES · ALTA PRIORIDAD"},lines:urg,urgent:true});
   const subj=(urg.length?"[URGENTE] ":"")+"Recorrido "+sedeName+" "+fmtDate(r.date)+" · "+a.name+" ("+count+" punto"+(count!==1?"s":"")+(urg.length?", "+urg.length+" urgente"+(urg.length!==1?"s":""):"")+")";
   let body="Hola"+(a.resp?" "+a.resp:"")+",\n\nResultado del recorrido quincenal de la sede "+sedeName+" del "+fmtDate(r.date)+". Puntos que requieren la intervención de "+a.name+":\n";
   const photos=[];
@@ -571,7 +662,7 @@ function areaReport(a,r=round){
     l.ph.forEach(p=>photos.push(p));});});
   if(!count)body+="\nSin puntos pendientes para tu área en este recorrido.\n";
   body+="\nGracias.\nGym Data · Recorrido";
-  return{count,urgent:urg.length,subj,body,photos};
+  return{count,urgent:urg.length,subj,body,photos,rows,blocks:shown};
 }
 function waNumber(p){
   let d=String(p||"").replace(/\D/g,"");if(!d)return"";d=d.replace(/^00/,"");
@@ -579,11 +670,8 @@ function waNumber(p){
   else{d=d.replace(/^0/,"");if(d.length>10)d=d.replace(/^(\d{2,4})15(\d{6,8})$/,"$1$2");if(d.length===10)d="549"+d}
   return d.length>=11?d:"";
 }
-function waLink(a,r){
-  const n=waNumber(a.phone);if(!n||!r.count)return"";
-  let t="*"+r.subj+"*\n\n"+r.body;
-  if(t.length>1500)t=t.slice(0,1450).replace(/\n[^\n]*$/,"")+"\n…(informe completo por mail)";
-  return "https://wa.me/"+n+"?text="+encodeURIComponent(t);
+function waShort(a,r){
+  return "*"+r.subj+"*\n\nTe paso el informe en PDF: "+r.count+" punto"+(r.count!==1?"s":"")+(r.urgent?", "+r.urgent+" urgente"+(r.urgent!==1?"s":""):"")+(r.photos.length?" y "+r.photos.length+" foto"+(r.photos.length!==1?"s":"")+" con su descripción":"")+".";
 }
 function renderInf(){
   const s=stats();const closed=round.status==="closed";
@@ -608,14 +696,15 @@ function renderInf(){
   :`<div class="empty" style="margin:0">No hay puntos urgentes en este recorrido.</div>`}</div>
   <h2>Informes por área</h2><p class="hint">Cada área recibe solo lo que le corresponde según el tipo de cada nota (mantenimiento o limpieza). Los destinatarios se cargan en Transversales.</p>`;
   areas.forEach(a=>{
-    const r=areaReport(a);const mail=/^\S+@\S+\.\S+$/.test(a.email||"");const wl=waLink(a,r);
+    const r=areaReport(a);const mail=/^\S+@\S+\.\S+$/.test(a.email||"");
     h+=`<div class="card" data-a="${esc(a.id)}"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b style="font-family:var(--font-d)">${esc(a.name)}</b><span class="pill ${r.count?"bad":"ok"}">${r.urgent?"🔴 "+r.urgent+" urgente"+(r.urgent!==1?"s":"")+" · ":""}${r.count} punto${r.count!==1?"s":""}</span></div>
     <div class="hint">${mail?"Para: "+esc(a.email):"Sin email cargado (completalo en Transversales)"}${a.resp?" · "+esc(a.resp):""}${a.phone?" · WhatsApp: "+esc(a.phone):""}</div>
     ${r.count?`<pre class="rep">${esc(r.body)}</pre>
-    <div class="acts">${r.photos.length&&navigator.share?`<button class="btn pri" data-act="prep" data-a="${esc(a.id)}">📷 Preparar fotos (${r.photos.length})</button>`:""}
-    <button class="btn" data-act="copy" data-a="${esc(a.id)}">Copiar informe</button>
-    ${mail&&r.photos.length?`<button class="btn pri" data-act="eml" data-a="${esc(a.id)}">✉ Correo con ${r.photos.length} fotos adjuntas</button>`:""}${mail?`<a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="mailto:${esc(a.email)}?subject=${encodeURIComponent(r.subj)}&body=${encodeURIComponent(r.body)}" target="_blank" rel="noopener">Abrir correo (sin fotos)</a>`:""}${wl?`<a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="${esc(wl)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`:""}</div>
-    <div class="live" id="ph-${esc(a.id)}" style="font-style:normal">${r.photos.length?(navigator.share?r.photos.length+" foto(s). Tocá “Preparar fotos” y después enviá cada tanda por WhatsApp. Cada foto lleva escrito el sector y el espacio.":r.photos.length+" foto(s): “Correo con fotos adjuntas” baja un borrador que se abre en Outlook con todas las fotos, o bajá el Excel con fotos."):""}</div>`:`<div class="hint">Nada para enviar a esta área.</div>`}</div>`;
+    <div class="acts"><button class="btn pri" data-act="pdf" data-a="${esc(a.id)}">📄 Preparar PDF para WhatsApp</button>
+    ${mail?`<button class="btn pri" data-act="eml" data-a="${esc(a.id)}">✉ Correo con Excel adjunto</button>`:""}
+    <button class="btn" data-act="axlsx" data-a="${esc(a.id)}">Descargar Excel del área</button>
+    <button class="btn" data-act="copy" data-a="${esc(a.id)}">Copiar informe</button>${mail?`<a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="mailto:${esc(a.email)}?subject=${encodeURIComponent(r.subj)}&body=${encodeURIComponent(r.body)}" target="_blank" rel="noopener">Abrir correo (solo texto)</a>`:""}</div>
+    <div class="live" id="ph-${esc(a.id)}" style="font-style:normal">El PDF lleva cada foto con su sector, espacio y descripción: se comparte por WhatsApp desde el celular, o se descarga y se adjunta desde la compu. El correo lleva el Excel solo con los ${areaScope(a).length===sectors.length?"sectores":areaScope(a).length+" sectores"} de esta área.</div>`:`<div class="hint">Nada para enviar a esta área.</div>`}</div>`;
   });
   const prev=rounds.filter(r=>r.id!==round.id);
   h+=`<h2>Recorridos</h2><div class="card"><button class="btn" data-act="new">Empezar nuevo recorrido</button>`+
@@ -638,8 +727,13 @@ function renderTra(){
       <label><input type="checkbox" data-r="maint" data-ai="${ai}" ${r.maint?"checked":""}> Mantenimiento de instalaciones</label>
       <label><input type="checkbox" data-r="maqs" data-ai="${ai}" ${r.maqs?"checked":""}> Mantenimiento de máquinas</label>
       <label><input type="checkbox" data-r="clean" data-ai="${ai}" ${r.clean?"checked":""}> Limpieza</label>
+      <label><input type="checkbox" data-r="tap" data-ai="${ai}" ${r.tap?"checked":""}> Tapicería (máquinas marcadas “Tapizar”)</label>
       <label><input type="checkbox" data-r="all" data-ai="${ai}" ${r.all?"checked":""}> Copia de todo</label>
      </div>
+     ${(()=>{const sc=new Set(areaScope(a).map(z=>z.id));return `<details style="margin-top:10px"><summary>Sectores que atiende (${sc.size} de ${sectors.length})</summary>
+       <p class="hint" style="margin:6px 0">Define de cuántos espacios se calcula su estadística y qué sectores entran en su PDF y su Excel.</p>
+       <div class="acts" style="margin-bottom:6px"><button class="btn sm" data-act="scall" data-ai="${ai}">Todos los sectores</button><button class="btn sm" data-act="scdef" data-ai="${ai}">Usar el predefinido</button></div>
+       <div class="checks">${sectors.map(z=>`<label><input type="checkbox" data-asc="${esc(z.id)}" data-ai="${ai}"${sc.has(z.id)?" checked":""}> ${esc(z.n)}</label>`).join("")}</div></details>`})()}
      <div class="field" style="margin-top:8px"><label class="lbl" for="ak${ai}">Palabras clave (separadas por coma)</label><input type="text" id="ak${ai}" data-r="kw" data-ai="${ai}" value="${esc(r.kw||"")}" placeholder="ej: cartel, gráfica, pantalla"></div>
      <div class="acts" style="margin-top:10px"><button class="btn sm" data-act="delarea" data-ai="${ai}">Quitar área</button></div></div>`;
   });
@@ -785,75 +879,121 @@ async function loadImg(blob){
   try{return await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u})}
   finally{setTimeout(()=>URL.revokeObjectURL(u),0)}
 }
-function wrapLines(ctx,texts,maxW,maxLines){
-  const out=[];
-  texts.forEach(t=>{let cur="";String(t).split(/\s+/).filter(Boolean).forEach(w=>{const test=cur?cur+" "+w:w;if(ctx.measureText(test).width>maxW&&cur){out.push(cur);cur=w}else cur=test});if(cur)out.push(cur)});
-  if(out.length>maxLines){out.length=maxLines;out[maxLines-1]=out[maxLines-1].replace(/\s*\S{0,3}$/,"")+"…"}
-  return out;
-}
-async function stampPhoto(p){
-  const res=await fetch(p.u);if(!res.ok)throw new Error("fetch "+res.status);
+/* ---------- PDF por área (para WhatsApp) ---------- */
+const asciiName=t=>String(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9 ._-]/g," ").replace(/\s+/g," ").trim().slice(0,80);
+const pt=t=>String(t==null?"":t).replace(/[›»]/g,">").replace(/…/g,"...").replace(/[–—]/g,"-").replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/[^\u0000-\u00ff]/g,"").replace(/\s+/g," ").trim();
+async function pdfPhoto(url){
+  const res=await fetch(url);if(!res.ok)throw new Error("fetch "+res.status);
   const img=await loadImg(await res.blob());
-  const sc=Math.min(1,1280/Math.max(img.width,img.height));
-  const w=Math.round(img.width*sc),h=Math.round(img.height*sc),fs=Math.max(15,Math.round(w/30));
-  const c=document.createElement("canvas"),ctx=c.getContext("2d");
-  ctx.font="600 "+fs+"px sans-serif";
-  const lines=wrapLines(ctx,[p.sector+" › "+p.space,p.type+(p.txt?": "+p.txt:"")],w-fs*1.4,5);
-  const pad=Math.round(fs*.7),bh=Math.round(lines.length*fs*1.3+pad*2);
-  c.width=w;c.height=h+bh;
-  ctx.drawImage(img,0,0,w,h);
-  ctx.fillStyle="#111";ctx.fillRect(0,h,w,bh);
-  ctx.font="600 "+fs+"px sans-serif";ctx.textBaseline="top";
-  lines.forEach((l,i)=>{ctx.fillStyle=i===0?"#ffd54a":"#ffffff";ctx.fillText(l,pad,h+pad+i*fs*1.3)});
-  return await new Promise(r=>c.toBlob(r,"image/jpeg",.85));
+  const sc=Math.min(1,1000/Math.max(img.width,img.height));
+  const c=document.createElement("canvas");c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return{d:c.toDataURL("image/jpeg",.78),w:c.width,h:c.height};
 }
-const safeName=s=>String(s).replace(/[^\p{L}\p{N} ._-]/gu," ").replace(/\s+/g," ").trim().slice(0,90);
-const prepared={},BATCH=10;
-async function prepPhotos(aid,btn){
-  const a=areas.find(x=>x.id===aid);if(!a)return;const r=areaReport(a);
-  const old=btn.textContent;btn.disabled=true;const files=[];let fail=0;
-  for(let i=0;i<r.photos.length;i++){
-    btn.textContent="Preparando "+(i+1)+" de "+r.photos.length+"…";
-    const p=r.photos[i];
-    try{const b=await stampPhoto(p);files.push(new File([b],safeName((i+1)+" "+p.sector+" - "+p.space+" - "+p.type)+".jpg",{type:"image/jpeg"}))}catch(e){fail++}
+async function buildAreaPdf(a,r,prog){
+  const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"}),W=210,H=297,M=14,CW=W-2*M,GAP=6,PW=(CW-GAP)/2;
+  const BLUE=[31,79,216],RED=[217,45,32],INK=[20,32,43],MUT=[90,106,121],LINE=[216,223,230],GRAY=[238,241,245];
+  const tc=c=>doc.setTextColor(c[0],c[1],c[2]),fc=c=>doc.setFillColor(c[0],c[1],c[2]),dc=c=>doc.setDrawColor(c[0],c[1],c[2]);
+  let y=0;
+  const need=h=>{if(y+h>H-16){doc.addPage();y=M}};
+  fc(BLUE);doc.rect(0,0,W,24,"F");tc([255,255,255]);
+  doc.setFont("helvetica","bold");doc.setFontSize(15);doc.text(pt(sedeName)+" - Recorrido del "+fmtDate(round.date),M,11);
+  doc.setFont("helvetica","normal");doc.setFontSize(10.5);doc.text("Informe para "+pt(a.name)+(a.resp?" · "+pt(a.resp):""),M,18);
+  y=31;
+  const chip=(t,x,col)=>{doc.setFont("helvetica","bold");doc.setFontSize(9.5);const w=doc.getTextWidth(t)+8;fc(col);doc.roundedRect(x,y,w,7,2,2,"F");tc([255,255,255]);doc.text(t,x+4,y+4.9);return x+w+3};
+  let cx=M;cx=chip(r.count+" punto"+(r.count!==1?"s":""),cx,BLUE);
+  if(r.urgent)cx=chip(r.urgent+" urgente"+(r.urgent!==1?"s":""),cx,RED);
+  if(r.photos.length)cx=chip(r.photos.length+" foto"+(r.photos.length!==1?"s":""),cx,MUT);
+  y+=13;
+  const cache=new Map();let done=0;
+  for(const p of r.photos){if(!cache.has(p.u)){try{cache.set(p.u,await pdfPhoto(p.u))}catch(e){cache.set(p.u,null)}}done++;if(prog)prog(done,r.photos.length)}
+  for(const b of r.blocks){
+    need(16);
+    if(b.urgent){fc(RED);doc.rect(M,y,CW,7.5,"F");tc([255,255,255])}else{fc(GRAY);doc.rect(M,y,CW,7.5,"F");tc(INK)}
+    doc.setFont("helvetica","bold");doc.setFontSize(10.5);doc.text(b.urgent?"URGENTES - ALTA PRIORIDAD":pt(b.s.n),M+3,y+5.2);y+=11;
+    for(const l of b.lines){
+      const ents=l.es.filter(e=>e.type!=="*"),lab=pt(l.label||l.i.n);
+      doc.setFont("helvetica","normal");doc.setFontSize(9.5);
+      const wr=ents.map(e=>doc.splitTextToSize("- "+pt(e.text),CW-8));
+      const h0=6+wr.reduce((t,w)=>t+w.length*4.2,0);
+      need(Math.min(h0,40));
+      doc.setFont("helvetica","bold");doc.setFontSize(10.5);tc(l.urgent&&!b.urgent?RED:INK);doc.text(lab,M,y+4);y+=6;
+      doc.setFont("helvetica","normal");doc.setFontSize(9.5);tc(INK);
+      wr.forEach(w=>{w.forEach(line=>{need(5);doc.text(line,M+4,y+3.4);y+=4.2})});
+      y+=1.5;
+      for(let i=0;i<l.ph.length;i+=2){
+        const cells=[l.ph[i],l.ph[i+1]].filter(Boolean).map(p=>{
+          const im=cache.get(p.u);let iw=PW,ih=44;
+          if(im){iw=PW;ih=PW*im.h/im.w;if(ih>62){ih=62;iw=62*im.w/im.h}}
+          doc.setFont("helvetica","bold");doc.setFontSize(8);const l1=doc.splitTextToSize(pt(p.sector+" > "+p.space),PW-2).slice(0,2);
+          doc.setFont("helvetica","normal");let l2=doc.splitTextToSize(pt((p.type||"")+(p.txt?": "+p.txt:"")),PW-2);if(l2.length>4){l2=l2.slice(0,4);l2[3]=l2[3].replace(/\s*\S{0,3}$/,"")+"..."}
+          return{p,im,iw,ih,l1,l2,h:ih+3+(l1.length+l2.length)*3.5+2};
+        });
+        const rh=Math.max(...cells.map(c=>c.h))+3;need(rh);
+        cells.forEach((c,ci)=>{
+          const x=M+ci*(PW+GAP);
+          if(c.im){doc.addImage(c.im.d,"JPEG",x,y,c.iw,c.ih)}else{fc(GRAY);doc.rect(x,y,c.iw,c.ih,"F");tc(MUT);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("(foto no disponible)",x+3,y+6)}
+          dc(LINE);doc.rect(x,y,c.iw,c.ih);
+          let ty=y+c.ih+3.4;
+          doc.setFont("helvetica","bold");doc.setFontSize(8);tc(BLUE);c.l1.forEach(t=>{doc.text(t,x,ty);ty+=3.5});
+          doc.setFont("helvetica","normal");tc(INK);c.l2.forEach(t=>{doc.text(t,x,ty);ty+=3.5});
+        });
+        y+=rh;
+      }
+      y+=2;dc(LINE);doc.line(M,y,W-M,y);y+=3;
+    }
+    y+=2;
   }
-  prepared[aid]=files;btn.disabled=false;btn.textContent=old;
-  const out=document.getElementById("ph-"+aid);if(!out)return;
-  let h=files.length+" foto(s) listas"+(fail?` (${fail} no se pudieron leer)`:"")+". WhatsApp deja enviar hasta "+BATCH+" por vez: tocá cada botón y elegí el chat.<div class=\"acts\" style=\"margin-top:6px\">";
-  for(let i=0;i<files.length;i+=BATCH)h+=`<button class="btn pri" data-act="sendb" data-a="${esc(aid)}" data-b="${i}">Enviar fotos ${i+1}–${Math.min(i+BATCH,files.length)}</button>`;
-  out.innerHTML=h+"</div>";
+  if(!r.blocks.length){tc(MUT);doc.setFontSize(10);doc.text("Sin puntos pendientes para esta area en este recorrido.",M,y+4)}
+  const n=doc.getNumberOfPages();
+  for(let p=1;p<=n;p++){doc.setPage(p);doc.setFont("helvetica","normal");doc.setFontSize(8);tc(MUT);doc.text("Gym Data - Recorrido · "+pt(sedeName)+" · "+pt(a.name),M,H-8);doc.text("Página "+p+" de "+n,W-M,H-8,{align:"right"})}
+  return doc.output("blob");
 }
-async function sendBatch(aid,start,btn){
-  const files=(prepared[aid]||[]).slice(start,start+BATCH);if(!files.length)return;
-  if(!navigator.canShare||!navigator.canShare({files})){toast("Este navegador no permite compartir fotos. Usá el Excel con fotos.");return}
-  try{await navigator.share({files});btn.textContent="✓ "+btn.textContent.replace(/^✓ /,"");logEv("informe","Compartió "+files.length+" fotos del área "+((areas.find(x=>x.id===aid)||{}).name||""))}
-  catch(e){if(!e||e.name!=="AbortError")toast("No se pudo abrir el menú de compartir")}
+const preparedPdf={};
+function pdfPanel(aid){
+  const f=preparedPdf[aid],out=document.getElementById("ph-"+aid),a=areas.find(x=>x.id===aid);if(!f||!out||!a)return;
+  const r=areaReport(a),n=waNumber(a.phone),can=!!(navigator.canShare&&navigator.canShare({files:[f]}));
+  out.innerHTML=`PDF listo (${Math.round(f.size/1024)} KB). ${can?"Tocá “Compartir PDF por WhatsApp” y elegí el chat.":"Descargalo y adjuntalo en el chat de WhatsApp."}<div class="acts" style="margin-top:6px">`+
+    (can?`<button class="btn pri" data-act="sharepdf" data-a="${esc(aid)}">Compartir PDF por WhatsApp</button>`:"")+
+    `<button class="btn${can?"":" pri"}" data-act="dlpdf" data-a="${esc(aid)}">Descargar PDF</button>`+
+    (n?`<a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="https://wa.me/${n}?text=${encodeURIComponent(waShort(a,r))}" target="_blank" rel="noopener">Abrir chat de WhatsApp</a>`:"")+`</div>`;
+}
+async function preparePdf(aid,btn){
+  if(!window.jspdf){toast("No se pudo cargar el generador de PDF. Revisá la conexión.");return}
+  const a=areas.find(x=>x.id===aid);if(!a)return;const r=areaReport(a),old=btn.textContent;btn.disabled=true;
+  try{
+    const blob=await buildAreaPdf(a,r,(i,n)=>{btn.textContent="Preparando foto "+i+" de "+n+"…"});
+    preparedPdf[aid]=new File([blob],asciiName("Informe "+a.name+" "+sedeName+" "+round.date)+".pdf",{type:"application/pdf"});
+    pdfPanel(aid);logEv("informe","Preparó el PDF de "+a.name+" ("+r.count+" puntos, "+r.photos.length+" fotos)");
+  }catch(e){console.warn(e);toast("No se pudo armar el PDF")}
+  btn.disabled=false;btn.textContent=old;
+}
+async function sharePdf(aid,btn){
+  const f=preparedPdf[aid],a=areas.find(x=>x.id===aid);if(!f||!a)return;
+  try{await navigator.share({files:[f],text:waShort(a,areaReport(a))});logEv("informe","Compartió el PDF de "+a.name)}
+  catch(e){if(!e||e.name!=="AbortError")toast("No se pudo abrir el menú de compartir. Usá “Descargar PDF”.")}
 }
 
-/* ---------- Correo con fotos adjuntas (.eml) ---------- */
+/* ---------- Correo con Excel adjunto (.eml) ---------- */
 async function b64Blob(blob){const u=new Uint8Array(await blob.arrayBuffer());let bin="";for(let i=0;i<u.length;i+=0x8000)bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(bin).replace(/.{76}/g,"$&\r\n")}
-const asciiName=t=>String(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9 ._-]/g," ").replace(/\s+/g," ").trim().slice(0,80);
 const encWord=t=>{const ch=[...t],out=[];for(let i=0;i<ch.length;i+=10)out.push("=?UTF-8?B?"+btoa(unescape(encodeURIComponent(ch.slice(i,i+10).join(""))))+"?=");return out.join("\r\n ")};
 async function exportEml(aid,btn){
-  const a=areas.find(x=>x.id===aid);if(!a||!dl)return;const r=areaReport(a),old=btn.textContent;btn.disabled=true;
+  const a=areas.find(x=>x.id===aid);if(!a||!dl)return;
+  if(!window.ExcelJS){toast("No se pudo cargar el generador de Excel. Revisá la conexión.");return}
+  const r=areaReport(a),old=btn.textContent;btn.disabled=true;
   try{
-    let files=prepared[aid];
-    if(!files||files.length!==r.photos.length){
-      files=[];let fail=0;
-      for(let i=0;i<r.photos.length;i++){btn.textContent="Preparando foto "+(i+1)+" de "+r.photos.length+"…";const p=r.photos[i];
-        try{const bl=await stampPhoto(p);files.push(new File([bl],asciiName((i+1)+" "+p.sector+" - "+p.space+" - "+p.type)+".jpg",{type:"image/jpeg"}))}catch(e){fail++}}
-      if(fail)toast(fail+" foto(s) no se pudieron leer");
-      prepared[aid]=files;
-    }
+    const {blob,np}=await buildXlsx(a,(n,t)=>{btn.textContent="Fotos "+n+" de "+t+"…"});
     btn.textContent="Armando correo…";
+    const fname=asciiName("Recorrido "+sedeName+" "+round.date+" "+a.name)+".xlsx";
+    const body="Hola"+(a.resp?" "+a.resp:"")+",\n\nTe paso el resultado del recorrido quincenal de "+sedeName+" del "+fmtDate(round.date)+" para "+a.name+": "+r.count+" punto"+(r.count!==1?"s":"")+(r.urgent?", "+r.urgent+" urgente"+(r.urgent!==1?"s":""):"")+(np?" y "+np+" foto"+(np!==1?"s":""):"")+".\n\nEl detalle está en el Excel adjunto: empieza por los urgentes y las fotos están adentro, cada una con su sector, espacio y descripción.\n\nGracias.\nGym Data · Recorrido";
     const bd="gdr"+uid(),nl="\r\n";
     let m="X-Unsent: 1"+nl+"To: "+a.email+nl+"Subject: "+encWord(r.subj)+nl+"MIME-Version: 1.0"+nl+"Content-Type: multipart/mixed; boundary=\""+bd+"\""+nl+nl;
-    m+="--"+bd+nl+"Content-Type: text/plain; charset=UTF-8"+nl+"Content-Transfer-Encoding: base64"+nl+nl+await b64Blob(new Blob([r.body.replace(/\n/g,"\r\n")]))+nl;
-    for(const f of files){m+="--"+bd+nl+"Content-Type: image/jpeg; name=\""+f.name+"\""+nl+"Content-Transfer-Encoding: base64"+nl+"Content-Disposition: attachment; filename=\""+f.name+"\""+nl+nl+await b64Blob(f)+nl}
+    m+="--"+bd+nl+"Content-Type: text/plain; charset=UTF-8"+nl+"Content-Transfer-Encoding: base64"+nl+nl+await b64Blob(new Blob([body.replace(/\n/g,"\r\n")]))+nl;
+    m+="--"+bd+nl+"Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet; name=\""+fname+"\""+nl+"Content-Transfer-Encoding: base64"+nl+"Content-Disposition: attachment; filename=\""+fname+"\""+nl+nl+await b64Blob(blob)+nl;
     m+="--"+bd+"--"+nl;
     await dl.save({filename:asciiName("Recorrido "+sedeName+" "+round.date+" "+a.name)+".eml",data:new Blob([m],{type:"message/rfc822"})});
-    logEv("informe","Armó el correo con "+files.length+" fotos para "+a.name);
-    toast("Abrí el archivo descargado: se abre en tu correo con las fotos adjuntas");
+    logEv("informe","Armó el correo con el Excel de "+a.name+" ("+np+" fotos)");
+    toast("Abrí el archivo descargado: se abre en tu correo con el Excel adjunto");
   }catch(e){console.warn(e);toast("No se pudo armar el correo")}
   btn.disabled=false;btn.textContent=old;
 }
@@ -870,51 +1010,74 @@ async function xlPhoto(url){
   const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.8));
   return{buffer:await b.arrayBuffer(),w:c.width,h:c.height};
 }
-async function exportXlsx(btn){
-  if(!window.ExcelJS){toast("No se pudo cargar el generador de Excel. Revisá la conexión.");return}
-  if(!dl){toast("La descarga no está disponible aquí");return}
-  const old=btn.textContent;btn.disabled=true;
-  try{
-    const wb=new ExcelJS.Workbook();wb.creator="Gym Data Recorrido";wb.created=new Date();
+async function buildXlsx(area,prog){
+  const wb=new ExcelJS.Workbook();wb.creator="Gym Data Recorrido";wb.created=new Date();
+  const rp=area?areaReport(area):null,scope=area?areaScope(area):sectors;
+  const title="Recorrido "+sedeName+" · "+fmtDate(round.date)+(area?" · "+area.name:"");
+  let photos=[];
+  const addRec=()=>{
     const ws=wb.addWorksheet("Recorrido",{views:[{state:"frozen",ySplit:3}]});
     [26,32,18,18,60,36,8,12].forEach((w,i)=>ws.getColumn(i+1).width=w);
-    ws.getCell("A1").value="Recorrido "+sedeName+" · "+fmtDate(round.date);ws.getCell("A1").font={bold:true,size:14};
+    ws.getCell("A1").value=title;ws.getCell("A1").font={bold:true,size:14};
     const hr=ws.getRow(3);hr.values=["Sector","Espacio","Funcionamiento","Limpieza","Notas","Se deriva a","Fotos","Prioridad"];hr.font={bold:true,color:{argb:"FFFFFFFF"}};hr.eachCell(c=>c.fill=XF("FF1F4FD8"));
-    const photos=[];
-    sectors.forEach(s=>s.i.forEach(i=>{
+    scope.forEach(s=>s.i.forEach(i=>{
       const x=round.items[key(s.id,i.id)]||blank();
       const tg=entries(x).length?[...itemAreas(s,i,x)].map(id=>(areas.find(a=>a.id===id)||{}).name).filter(Boolean).join(" / "):"";
-      const notes=(x.notes||[]).filter(n=>(n.txt||"").trim()||(n.ph||[]).length).map(n=>NT[n.t]+": "+((n.txt||"").trim()||"(ver foto)")).join("\n");
+      const notes=(x.notes||[]).filter(n=>(n.txt||"").trim()||(n.ph||[]).length||n.tp).map(n=>NT[n.t]+": "+((n.txt||"").trim()||((n.ph||[]).length?"(ver foto)":"Tapizar"))+(s.maq&&n.t==="mant"?" ["+(DESTS.find(z=>z[0]===destOf(x,n))||[])[1]+"]":"")).join("\n");
       const np=(x.notes||[]).reduce((t,n)=>t+(n.ph||[]).length,0);
       const row=ws.addRow([s.n,i.n,x.f?FL[x.f]:"Sin calificar",x.l?LL[x.l]:"Sin calificar",notes,tg,np||"",x.u?"URGENTE":""]);
       row.alignment={vertical:"top",wrapText:true};
       if(x.u){row.getCell(8).fill=XF("FFD92D20");row.getCell(8).font={bold:true,color:{argb:"FFFFFFFF"}}}
       if(x.f)row.getCell(3).fill=x.f==="ok"?XOK:x.f==="def"?XWARN:XBAD;
       if(x.l)row.getCell(4).fill=x.l==="ok"?XOK:x.l==="reg"?XWARN:XBAD;
-      (x.notes||[]).forEach(n=>(n.ph||[]).forEach(u=>photos.push({u,s:s.n,i:i.n,t:NT[n.t],txt:n.txt||""})));
+      if(!area)(x.notes||[]).forEach(n=>(n.ph||[]).forEach(u=>photos.push({u,s:s.n,i:i.n,t:NT[n.t],txt:n.txt||""})));
     }));
+  };
+  const addUrgGlobal=()=>{
     const wu=wb.addWorksheet("Urgentes");[26,32,60,40].forEach((w,i)=>wu.getColumn(i+1).width=w);
     const hu=wu.getRow(1);hu.values=["Sector","Espacio","Detalle","Se deriva a"];hu.font={bold:true,color:{argb:"FFFFFFFF"}};hu.eachCell(c=>c.fill=XF("FFD92D20"));
     const UL2=urgentList();UL2.forEach(x=>{const r2=wu.addRow([x.sector,x.space,x.det.join("\n"),x.to.join(" / ")]);r2.alignment={vertical:"top",wrapText:true}});
     if(!UL2.length)wu.addRow(["No hay puntos urgentes en este recorrido."]);
-    const wp=wb.addWorksheet("Fotos",{views:[{state:"frozen",ySplit:1}]});
-    [26,32,16,46,48].forEach((w,i)=>wp.getColumn(i+1).width=w);
-    const h2=wp.getRow(1);h2.values=["Sector","Espacio","Tipo de nota","Nota","Foto"];h2.font={bold:true,color:{argb:"FFFFFFFF"}};h2.eachCell(c=>c.fill=XF("FF1F4FD8"));
-    for(let n=0;n<photos.length;n++){
-      btn.textContent="Fotos "+(n+1)+" de "+photos.length+"…";
-      const p=photos[n],row=wp.addRow([p.s,p.i,p.t,p.txt,""]);
-      row.alignment={vertical:"top",wrapText:true};row.height=40;
-      try{
-        const ph=await xlPhoto(p.u),id=wb.addImage({buffer:ph.buffer,extension:"jpeg"});
-        const sc=Math.min(320/ph.w,240/ph.h,1),w=Math.round(ph.w*sc),h=Math.round(ph.h*sc);
-        wp.addImage(id,{tl:{col:4,row:row.number-1},ext:{width:w,height:h}});row.height=Math.max(40,Math.round(h*.75)+8);
-      }catch(e){row.getCell(5).value="(no se pudo cargar la foto)"}
-    }
-    if(!photos.length)wp.addRow(["Este recorrido no tiene fotos."]);
+  };
+  const addAreaSheet=(name,list,head)=>{
+    const w=wb.addWorksheet(name,{views:[{state:"frozen",ySplit:1}]});[26,32,70,8,12].forEach((c,i)=>w.getColumn(i+1).width=c);
+    const h=w.getRow(1);h.values=["Sector","Espacio","Detalle","Fotos","Prioridad"];h.font={bold:true,color:{argb:"FFFFFFFF"}};h.eachCell(c=>c.fill=XF(head));
+    list.forEach(x=>{const r2=w.addRow([x.sector,x.space,x.det.join("\n"),x.np||"",x.urgent?"URGENTE":""]);r2.alignment={vertical:"top",wrapText:true};
+      if(x.urgent){r2.getCell(5).fill=XF("FFD92D20");r2.getCell(5).font={bold:true,color:{argb:"FFFFFFFF"}}}});
+    if(!list.length)w.addRow([name==="Urgentes"?"No hay puntos urgentes para esta área.":"Sin puntos pendientes para esta área."]);
+  };
+  if(area){
+    addAreaSheet("Urgentes",rp.rows.filter(x=>x.urgent),"FFD92D20");
+    addAreaSheet("Pendientes",rp.rows,"FF1F4FD8");
+    addRec();
+    photos=rp.photos.map(p=>({u:p.u,s:p.sector,i:p.space,t:p.type||"",txt:p.txt}));
+  }else{addRec();addUrgGlobal()}
+  const wp=wb.addWorksheet("Fotos",{views:[{state:"frozen",ySplit:1}]});
+  [26,32,16,46,48].forEach((w,i)=>wp.getColumn(i+1).width=w);
+  const h2=wp.getRow(1);h2.values=["Sector","Espacio","Tipo de nota","Nota","Foto"];h2.font={bold:true,color:{argb:"FFFFFFFF"}};h2.eachCell(c=>c.fill=XF("FF1F4FD8"));
+  for(let n=0;n<photos.length;n++){
+    if(prog)prog(n+1,photos.length);
+    const p=photos[n],row=wp.addRow([p.s,p.i,p.t,p.txt,""]);
+    row.alignment={vertical:"top",wrapText:true};row.height=40;
+    try{
+      const ph=await xlPhoto(p.u),id=wb.addImage({buffer:ph.buffer,extension:"jpeg"});
+      const sc=Math.min(320/ph.w,240/ph.h,1),w=Math.round(ph.w*sc),h=Math.round(ph.h*sc);
+      wp.addImage(id,{tl:{col:4,row:row.number-1},ext:{width:w,height:h}});row.height=Math.max(40,Math.round(h*.75)+8);
+    }catch(e){row.getCell(5).value="(no se pudo cargar la foto)"}
+  }
+  if(!photos.length)wp.addRow([area?"Esta área no tiene fotos en este recorrido.":"Este recorrido no tiene fotos."]);
+  const buf=await wb.xlsx.writeBuffer();
+  return{blob:new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),np:photos.length};
+}
+async function exportXlsx(btn,aid){
+  if(!window.ExcelJS){toast("No se pudo cargar el generador de Excel. Revisá la conexión.");return}
+  if(!dl){toast("La descarga no está disponible aquí");return}
+  const a=aid?areas.find(x=>x.id===aid):null,old=btn.textContent;btn.disabled=true;
+  try{
+    const {blob,np}=await buildXlsx(a,(n,t)=>{btn.textContent="Fotos "+n+" de "+t+"…"});
     btn.textContent="Generando archivo…";
-    const buf=await wb.xlsx.writeBuffer();
-    await dl.save({filename:"Recorrido "+sedeName+" "+round.date+".xlsx",data:new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})});
-    logEv("informe","Descargó el Excel del recorrido del "+fmtDate(round.date)+" ("+photos.length+" fotos)");
+    await dl.save({filename:asciiName("Recorrido "+sedeName+" "+round.date+(a?" "+a.name:""))+".xlsx",data:blob});
+    logEv("informe","Descargó el Excel "+(a?"de "+a.name+" ":"")+"del recorrido del "+fmtDate(round.date)+" ("+np+" fotos)");
   }catch(e){console.warn(e);toast("No se pudo generar el Excel")}
   btn.disabled=false;btn.textContent=old;
 }
@@ -930,6 +1093,13 @@ document.addEventListener("click",async e=>{
     const n={id:uid(),t,txt:"",ph:[]};x.notes.push(n);logEv("nota","Agregó una nota de "+NT[t]+" en "+lbl(k),secName(k));queueSave();rerenderRow(k);const ta=document.getElementById("obs-"+n.id);if(ta)ta.focus()}
   else if(act==="ntype"){const n=noteOf(k,nid);if(n){n.t=b.dataset.v;logEv("nota","Cambió el tipo de nota a "+NT[n.t]+" en "+lbl(k),secName(k));queueSave();rerenderRow(k)}}
   else if(act==="delnote"){const x=it(k);x.notes=x.notes.filter(n=>n.id!==nid);logEv("nota","Quitó una nota en "+lbl(k),secName(k));if(dict&&dict.active&&dict.active()&&activeNote&&activeNote.nid===nid)dict.stop().catch(()=>{});queueSave();rerenderRow(k)}
+  else if(act==="dest"){const x=it(k);x.d=b.dataset.v;logEv("deriva","Mantenimiento de "+lbl(k)+" a cargo de: "+(DESTS.find(z=>z[0]===x.d)||[])[1],secName(k));queueSave();rerenderRow(k)}
+  else if(act==="ndest"){const n=noteOf(k,nid);if(n){n.d=b.dataset.v;logEv("deriva","Nota de "+lbl(k)+" a cargo de: "+(DESTS.find(z=>z[0]===n.d)||[])[1],secName(k));queueSave();rerenderRow(k)}}
+  else if(act==="tap"){const x=it(k);x.tp=!x.tp;logEv("deriva",lbl(k)+" · "+(x.tp?"Marcó Tapizar":"Quitó Tapizar"),secName(k));queueSave();rerenderRow(k)}
+  else if(act==="ntap"){const n=noteOf(k,nid);if(n){n.tp=!n.tp;logEv("deriva","Nota de "+lbl(k)+" · "+(n.tp?"Marcó Tapizar":"Quitó Tapizar"),secName(k));queueSave();rerenderRow(k)}}
+  else if(act==="statmore"){const id=b.dataset.id;statsMore.has(id)?statsMore.delete(id):statsMore.add(id);const bx=$("#statsBox");if(bx)bx.innerHTML=statsHTML()}
+  else if(act==="scall"){const a=areas[+b.dataset.ai];if(a){a.scope="all";saveAreas();renderTra()}}
+  else if(act==="scdef"){const a=areas[+b.dataset.ai];if(a){delete a.scope;saveAreas();renderTra()}}
   else if(act==="photo"){photoRef={k,nid};$("#photoIn").click()}
   else if(act==="delph"){const n=noteOf(k,nid);if(n){n.ph.splice(+b.dataset.p,1);logEv("foto","Quitó una foto en "+lbl(k),secName(k));queueSave();rerenderRow(k)}}
   else if(act==="to"){const {s,i}=parseK(k),x=it(k),a=b.dataset.a;const eff=itemAreas(s,i,x);
@@ -945,14 +1115,16 @@ document.addEventListener("click",async e=>{
   else if(act==="finish"){const st=stats();logEv("ronda","Terminó su recorrido: "+st.done+" de "+st.total+" espacios revisados, "+st.issues+" con problemas, "+st.notes+" notas");await saveNow();await flushLog();toast("Listo: tu recorrido quedó registrado")}
   else if(act==="close"){round.status=round.status==="closed"?"open":"closed";logEv("ronda",round.status==="closed"?"Cerró el recorrido":"Reabrió el recorrido");queueSave();render();toast(round.status==="closed"?"Recorrido cerrado":"Recorrido reabierto")}
   else if(act==="xlsx"){exportXlsx(b)}
+  else if(act==="axlsx"){exportXlsx(b,b.dataset.a)}
+  else if(act==="pdf"){preparePdf(b.dataset.a,b)}
+  else if(act==="sharepdf"){sharePdf(b.dataset.a,b)}
+  else if(act==="dlpdf"){const f=preparedPdf[b.dataset.a];if(f&&dl)dl.save({filename:f.name,data:f})}
   else if(act==="logxlsx"){exportLogXlsx(b)}
   else if(act==="urgcopy"){const t=urgentText();try{await navigator.clipboard.writeText(t);toast("Urgentes copiados")}catch(e){toast("No se pudo copiar")}}
   else if(act==="copy"){const a=areas.find(x=>x.id===b.dataset.a),r=areaReport(a);
     try{await navigator.clipboard.writeText(r.subj+"\n\n"+r.body);toast("Informe copiado")}catch(err){
       const pre=b.closest(".card").querySelector("pre");if(pre){const rg=document.createRange();rg.selectNodeContents(pre);const s=getSelection();s.removeAllRanges();s.addRange(rg)}toast("Seleccionado: copialo con tu teclado")}}
   else if(act==="eml"){exportEml(b.dataset.a,b)}
-  else if(act==="prep"){prepPhotos(b.dataset.a,b)}
-  else if(act==="sendb"){sendBatch(b.dataset.a,+b.dataset.b,b)}
   else if(act==="new"){if(round.status!=="closed"&&stats().done>0&&!b.dataset.sure){b.dataset.sure=1;b.textContent="Hay un recorrido abierto. Tocá de nuevo para empezar otro";return}
     await saveNow();round=newRound();rounds.unshift(round);await saveNow();logEv("ronda","Inició un nuevo recorrido");open=new Set(sectors[0]?[sectors[0].id]:[]);activeNote=null;tab="rec";render();toast("Nuevo recorrido listo")}
   else if(act==="openround"){const r=rounds.find(x=>x.id===b.dataset.id);if(r){if(r.loaded===false){try{await loadItems(r)}catch(err){toast("No se pudo abrir ese recorrido");return}}round=r;tab="rec";edit=false;render()}}
@@ -1035,6 +1207,9 @@ document.addEventListener("change",async e=>{
     if(f==="rol")savePerfil(id,{rol:t.value}).then(ok=>{if(ok)renderEq()});else savePerfil(id,{[f]:t.value.trim()});return}
   if(t.dataset.pfs){const p=perfiles.find(x=>x.user_id===t.dataset.u);if(!p)return;const set=new Set(p.sectores||[]);t.checked?set.add(t.dataset.pfs):set.delete(t.dataset.pfs);
     savePerfil(t.dataset.u,{sectores:[...set]}).then(ok=>{if(ok){const d=t.closest("details");const sm=d&&d.querySelector("summary");if(sm)sm.textContent="Sectores que ve ("+allSectors().filter(x=>set.has(x.id)).length+" de "+allSectors().length+")"}});return}
+  if(t.dataset.asc){const a=areas[+t.dataset.ai];if(!a)return;const cur=new Set(areaScope(a).map(z=>z.id));t.checked?cur.add(t.dataset.asc):cur.delete(t.dataset.asc);
+    a.scope=sectors.filter(z=>cur.has(z.id)).map(z=>z.id);saveAreas();
+    const sm=t.closest("details").querySelector("summary");if(sm)sm.textContent="Sectores que atiende ("+cur.size+" de "+sectors.length+")";return}
   if(t.dataset.edit==="smaq"){const s=secOf(t.dataset.s);if(s){s.maq=t.checked?1:0;queueStruct()}return}
   if(t.matches('input[type=checkbox][data-r]')){const a=areas[+t.dataset.ai];a.rules=a.rules||{};a.rules[t.dataset.r]=t.checked?1:0;saveAreas()}
 });
