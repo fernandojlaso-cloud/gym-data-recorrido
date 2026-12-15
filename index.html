@@ -104,11 +104,11 @@ main>h2,main>.hint,main>.empty{color:#f3f1ea;text-shadow:0 1px 3px rgba(0,0,0,.9
 html,body{margin:0}
 :root{color-scheme:light}
 [hidden]{display:none!important}
-#login,#pend{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;background:#16191c url(fondo.jpg) center top/cover no-repeat}
-#login .box,#pend .box{width:100%;max-width:360px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:10px}
-#login h1,#pend h1{font:700 20px var(--font-d);margin:0}
-#login input{font:15px var(--font-b);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:11px;width:100%}
-#loginMsg{font-size:13px;color:var(--muted);min-height:18px}
+#login,#pend,#rcv{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;background:#16191c url(fondo.jpg) center top/cover no-repeat}
+#login .box,#pend .box,#rcv .box{width:100%;max-width:360px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:10px}
+#login h1,#pend h1,#rcv h1{font:700 20px var(--font-d);margin:0}
+#login input,#rcv input{font:15px var(--font-b);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:11px;width:100%}
+#loginMsg,#rcvMsg{font-size:13px;color:var(--muted);min-height:18px}
 select,.field input[type=date]{font:14px var(--font-b);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:9px;width:100%;min-width:0}
 details summary{cursor:pointer;font-weight:600;font-size:13px}
 .btn.tapb[aria-pressed="true"]{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
@@ -131,6 +131,23 @@ details summary{cursor:pointer;font-weight:600;font-size:13px}
 .stg{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
 .stg .st{margin:0}
 .rep-note{font-size:12px;color:var(--muted)}
+
+/* Selector de vista: escritorio o teléfono */
+.vsw{margin-left:auto;display:flex;gap:2px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:3px;align-self:center}
+.vsw button{border:0;background:none;color:var(--muted);border-radius:7px;padding:5px 10px;font:600 12px var(--font-b);cursor:pointer;display:flex;align-items:center;gap:5px;white-space:nowrap}
+.vsw button span{font-size:14px}
+.vsw button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+@media (max-width:820px){.vsw{display:none}}
+html[data-view=desk] .wrap{max-width:1280px}
+html[data-view=desk] .sector.open .sb{display:grid;grid-template-columns:repeat(2,1fr);gap:0}
+html[data-view=desk] .sector.open .sb>.sbtools{grid-column:1/-1}
+html[data-view=desk] .sector.open .sb>.row{border-top:1px solid var(--line);border-right:1px solid var(--line)}
+html[data-view=desk] .stg{grid-template-columns:repeat(3,1fr)}
+html[data-view=desk] .kpis{grid-template-columns:repeat(5,1fr)}
+html[data-view=desk] #colList{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+html[data-view=desk] #colList .card{margin:0}
+html[data-view=tel] .wrap{max-width:430px}
+html[data-view=tel] body{padding-left:calc(50vw - 231px);padding-right:calc(50vw - 231px)}
 </style>
 </head>
 <body>
@@ -145,6 +162,12 @@ details summary{cursor:pointer;font-weight:600;font-size:13px}
   <button class="btn pri" type="submit" id="lgIn">Entrar</button>
   <button class="btn" type="button" id="lgUp">Crear cuenta en este gimnasio</button>
   <div id="loginMsg" role="status"></div>
+</form></div>
+<div id="rcv" hidden><form class="box" id="rcvForm">
+  <h1>Elegí tu contraseña nueva</h1>
+  <label class="lbl" for="rcvPass">Contraseña nueva (6 o más caracteres)</label><input id="rcvPass" type="password" autocomplete="new-password" minlength="6" required>
+  <button class="btn pri" type="submit">Guardar y entrar</button>
+  <div id="rcvMsg" role="status"></div>
 </form></div>
 <div id="pend" hidden><div class="box"><h1 id="pendT"></h1><p id="pendP"></p><button class="btn" id="pendOut" type="button">Salir</button></div></div>
 <div class="wrap">
@@ -164,6 +187,10 @@ details summary{cursor:pointer;font-weight:600;font-size:13px}
 </header>
 <main id="main"></main>
 </div>
+<div class="vsw" id="vsw" role="group" aria-label="Vista"><button type="button" data-view="desk"><span>🖥</span>Escritorio</button><button type="button" data-view="tel"><span>📱</span>Teléfono</button></div>
+<script>(function(){document.querySelector(".brand").appendChild(document.getElementById("vsw"));const k="gd-view";const set=v=>{document.documentElement.dataset.view=v;document.querySelectorAll(".vsw button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===v));try{localStorage.setItem(k,v)}catch(e){}};
+let v;try{v=localStorage.getItem(k)}catch(e){}set(v||(innerWidth>1000?"desk":"tel"));
+document.querySelectorAll(".vsw button").forEach(b=>b.addEventListener("click",()=>set(b.dataset.view)))})();</script>
 <div class="toast" id="toast" hidden></div>
 <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
 
@@ -547,7 +574,25 @@ async function renderGyms(){
   <div class="card"><div class="lbl">Nuevo gimnasio</div><div class="erow"><input type="text" id="newGym" placeholder="Nombre (ej: Fitness Plus)" aria-label="Nombre del gimnasio nuevo"><button class="btn sm pri" data-act="gymnew">Crear</button></div></div>`+
   (allGyms.length?allGyms.map(g=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(g.nombre)}</b><span class="pill ${g.configurado?"ok":"warn"}">${g.configurado?"configurado":"falta cargar sectores"}</span></div>
     <div class="hint">Código: ${esc(g.id)}</div>
-    <div class="acts">${me.gym_id===g.id?`<span class="pill ok">Estás en este gimnasio</span>`:`<button class="btn" data-act="gymgo" data-g="${esc(g.id)}">Entrar a este gimnasio</button>`}</div></div>`).join(""):`<div class="card"><div class="empty">Todavía no hay gimnasios.</div></div>`);
+    <div class="acts">${me.gym_id===g.id?`<span class="pill ok">Estás en este gimnasio</span>`:`<button class="btn" data-act="gymgo" data-g="${esc(g.id)}">Entrar a este gimnasio</button>`}</div></div>`).join(""):`<div class="card"><div class="empty">Todavía no hay gimnasios.</div></div>`)+`<h2>Colaboradores de todas las sedes</h2><p class="hint">Mové a una persona de sede o blanqueale la contraseña. Al cambiar de sede conserva su rol, pero sus sectores quedan vacíos hasta que se los asignes en Equipo de la sede nueva.</p>
+  <div class="card"><div class="field"><label class="lbl" for="colQ">Buscar</label><input type="text" id="colQ" placeholder="Email, nombre o sede" value="${esc(colQ)}"></div></div><div id="colList"></div>`;
+  await loadColab();
+}
+let colabs=[],colQ="";
+async function loadColab(){
+  const r=await sb.rpc("gd_colaboradores_todos");colabs=r.data||[];renderColab();
+}
+function renderColab(){
+  const box=$("#colList");if(!box)return;const q=norm(colQ);
+  const list=colabs.filter(c=>!q||norm([c.email,c.nombre,c.cargo,(allGyms.find(g=>g.id===c.gym_id)||{}).nombre].join(" ")).includes(q));
+  box.innerHTML=list.length?list.map(c=>{const id=esc(c.user_id),gn=(allGyms.find(g=>g.id===c.gym_id)||{}).nombre||"Sin sede";
+   return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b style="word-break:break-all">${esc(c.email)}</b><span class="pill ${c.rol==="pendiente"?"warn":c.rol==="admin"?"ok":""}">${c.rol==="coord"?"coordinación":c.rol==="admin"?"dirección":"pendiente"}</span></div>
+   <div class="hint">${esc([c.nombre,c.cargo].filter(Boolean).join(" · ")||"Sin nombre cargado")} · Sede actual: <b>${esc(gn)}</b></div>
+   <div class="lbl" style="margin-top:8px">Mover a otra sede</div>
+   <div class="erow"><select id="mv-${id}" aria-label="Sede nueva">${allGyms.map(g=>`<option value="${esc(g.id)}"${g.id===c.gym_id?" selected":""}>${esc(g.nombre)}</option>`).join("")}</select><button class="btn sm pri" data-act="colmove" data-u="${id}">Mover</button></div>
+   <div class="lbl" style="margin-top:10px">Contraseña</div>
+   <div class="erow"><input type="text" id="pw-${id}" placeholder="Contraseña nueva (6 o más caracteres)" aria-label="Contraseña nueva"><button class="btn sm pri" data-act="colpw" data-u="${id}">Blanquear</button></div>
+   <div class="acts" style="margin-top:6px"><button class="btn sm" data-act="colmail" data-u="${id}">Mandarle un mail para que elija una nueva</button></div></div>`}).join(""):`<div class="card"><div class="empty">No hay colaboradores con ese filtro.</div></div>`;
 }
 async function enterGym(){
   setSave("Cargando…");
@@ -1159,6 +1204,21 @@ document.addEventListener("click",async e=>{
     b.disabled=true;const r=await sb.rpc("gd_crear_gimnasio",{nombre:v});b.disabled=false;
     if(r.error){toast(r.error.message||"No se pudo crear el gimnasio");return}
     await enterGym();toast("Gimnasio creado: cargá sus sectores y espacios")}
+  else if(act==="colmove"){const c=colabs.find(x=>x.user_id===b.dataset.u),sel=document.getElementById("mv-"+b.dataset.u);if(!c||!sel)return;
+    if(sel.value===c.gym_id){toast("Ya está en esa sede");return}
+    const gn=(allGyms.find(g=>g.id===sel.value)||{}).nombre||sel.value;b.disabled=true;
+    const r=await sb.rpc("gd_mover_colaborador",{uid:c.user_id,codigo:sel.value});b.disabled=false;
+    if(r.error){toast("No se pudo mover: "+r.error.message);return}
+    logEv("equipo","Movió a "+c.email+" a la sede "+gn);toast(c.email+" ahora está en "+gn);await loadColab()}
+  else if(act==="colpw"){const c=colabs.find(x=>x.user_id===b.dataset.u),inp=document.getElementById("pw-"+b.dataset.u);if(!c||!inp)return;
+    const pw=inp.value;if(pw.length<6){toast("La contraseña tiene que tener 6 o más caracteres");inp.focus();return}
+    b.disabled=true;const r=await sb.rpc("gd_blanquear_clave",{uid:c.user_id,clave:pw});b.disabled=false;
+    if(r.error){toast("No se pudo blanquear: "+r.error.message);return}
+    inp.value="";logEv("equipo","Blanqueó la contraseña de "+c.email);toast("Listo: pasale la contraseña nueva a "+c.email)}
+  else if(act==="colmail"){const c=colabs.find(x=>x.user_id===b.dataset.u);if(!c||!c.email)return;b.disabled=true;
+    const {error}=await sb.auth.resetPasswordForEmail(c.email,{redirectTo:location.origin+location.pathname});b.disabled=false;
+    if(error){toast("No se pudo mandar el mail: "+error.message);return}
+    logEv("equipo","Mandó el mail para blanquear la contraseña de "+c.email);toast("Mail enviado a "+c.email)}
   else if(act==="gymgo"){b.disabled=true;const r=await sb.rpc("gd_cambiar_gimnasio",{codigo:b.dataset.g});b.disabled=false;
     if(r.error){toast("No se pudo entrar a ese gimnasio");return}
     await enterGym()}
@@ -1205,6 +1265,7 @@ document.addEventListener("keydown",e=>{
 });
 document.addEventListener("input",e=>{
   const t=e.target;
+  if(t.id==="colQ"){colQ=t.value;renderColab();return}
   if(t.matches("textarea[data-n]")){const n=noteOf(t.dataset.k,t.dataset.n);if(n){n.txt=t.value;queueSave()}return}
   if(t.dataset.edit==="sname"){const s=secOf(t.dataset.s);if(s){s.n=t.value;queueStruct();const nm=document.querySelector(`.sector[data-s="${t.dataset.s}"] .sh .nm`);if(nm)nm.textContent=t.value}return}
   if(t.dataset.edit==="iname"){const s=secOf(t.dataset.s),i=s&&s.i.find(x=>x.id===t.dataset.i);if(i){i.n=t.value;queueStruct()}return}
@@ -1236,6 +1297,7 @@ document.addEventListener("change",async e=>{
 $("#fecha").addEventListener("change",e=>{if(e.target.value){round.date=e.target.value;queueSave()}});
 
 /* ---------- Supabase: base de datos, fotos, dictado y descarga ---------- */
+const RECOVERY=/type=recovery/.test(location.hash);let recoveryDone=false;
 const CFG=window.GD_CONFIG||{};
 const sb=(CFG.url&&CFG.key&&window.supabase)?window.supabase.createClient(CFG.url,CFG.key):null;
 function makeAssets(){return{async upload(blob){
@@ -1280,6 +1342,7 @@ async function start(){
   assets=makeAssets();dict=makeDict();dl=makeDl();
   setSave("Cargando…");
   const {data:{session}}=await sb.auth.getSession();if(!session){started=false;return}
+  if(RECOVERY&&!recoveryDone){started=false;$("#login").hidden=true;$("#rcv").hidden=false;setSave("");return}
   $("#login").hidden=true;
   const loadMe=()=>sb.from("gd_perfiles").select("*").eq("user_id",session.user.id).maybeSingle();
   let {data:p,error}=await loadMe();
@@ -1315,6 +1378,14 @@ $("#loginForm").addEventListener("submit",async e=>{
   loginMsg("Entrando…");pendingGym=g;loginTried=true;
   const {error}=await sb.auth.signInWithPassword({email:$("#lgMail").value.trim(),password:$("#lgPass").value});
   if(error){pendingGym="";loginTried=false;loginMsg(error.message==="Invalid login credentials"?"Email o contraseña incorrectos.":error.message)}
+});
+$("#rcvForm").addEventListener("submit",async e=>{
+  e.preventDefault();const pw=$("#rcvPass").value;
+  if(pw.length<6){$("#rcvMsg").textContent="Tiene que tener 6 o más caracteres.";return}
+  $("#rcvMsg").textContent="Guardando…";
+  const {error}=await sb.auth.updateUser({password:pw});
+  if(error){$("#rcvMsg").textContent="No se pudo guardar: "+error.message;return}
+  recoveryDone=true;history.replaceState(null,"",location.pathname);$("#rcv").hidden=true;toast("Contraseña guardada");start();
 });
 $("#lgUp").addEventListener("click",async()=>{
   const email=$("#lgMail").value.trim(),password=$("#lgPass").value,g=$("#lgGym").value.trim();
