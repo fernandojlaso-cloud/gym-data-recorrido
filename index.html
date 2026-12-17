@@ -107,7 +107,7 @@ html,body{margin:0}
 #login,#pend,#rcv{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;background:#16191c url(fondo.jpg) center top/cover no-repeat}
 #login .box,#pend .box,#rcv .box{width:100%;max-width:360px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:10px}
 #login h1,#pend h1,#rcv h1{font:700 20px var(--font-d);margin:0}
-#login input,#rcv input{font:15px var(--font-b);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:11px;width:100%}
+#login input,#login select,#rcv input{font:15px var(--font-b);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:11px;width:100%}
 #loginMsg,#rcvMsg{font-size:13px;color:var(--muted);min-height:18px}
 select,.field input[type=date]{font:14px var(--font-b);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:9px;width:100%;min-width:0}
 details summary{cursor:pointer;font-weight:600;font-size:13px}
@@ -147,7 +147,44 @@ html[data-view=desk] .kpis{grid-template-columns:repeat(5,1fr)}
 html[data-view=desk] #colList{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 html[data-view=desk] #colList .card{margin:0}
 html[data-view=tel] .wrap{max-width:430px}
-html[data-view=tel] body{padding-left:calc(50vw - 231px);padding-right:calc(50vw - 231px)}
+html[data-view=tel] body{padding-left:max(16px,calc(50vw - 231px));padding-right:max(16px,calc(50vw - 231px))}
+
+/* ===== Tema Gym Data: minimalista, bajo contraste ===== */
+:root,:root[data-theme],html:root:not([data-theme="light"]){
+  --gd-bg:#141517; --gd-primary:#C8965A; --gd-secondary:#D8D3C8; --gd-accent:#D9B62A;
+  --bg:var(--gd-bg); --surface:#1a1c1f; --surface2:#202226; --ink:var(--gd-secondary); --muted:#9b968c; --line:#2d3034;
+  --accent:var(--gd-primary); --accent-ink:var(--gd-bg);
+  --ok:var(--gd-accent); --ok-bg:rgba(217,182,42,.12); --warn:var(--gd-primary); --warn-bg:rgba(200,150,90,.14);
+  --bad:#d9766a; --bad-bg:rgba(217,118,106,.13); color-scheme:dark}
+body{background:var(--gd-bg)}
+.bgimg,#login,#pend,#rcv{background:linear-gradient(rgba(20,21,23,.86),rgba(20,21,23,.86)),#141517 url(fondo.jpg) center top/cover no-repeat}
+header.top,body::before{background:rgba(20,21,23,.94);backdrop-filter:blur(6px)}
+.brand b{color:var(--gd-secondary)}
+.bar i{background:var(--gd-primary)}
+.tabs button[aria-selected=true]{color:var(--gd-primary);border-color:var(--gd-primary)}
+main>h2,main>.hint,main>.empty{color:var(--gd-secondary);text-shadow:none}
+.card,.sector,.st{background:rgba(26,28,31,.92);border-color:var(--line)}
+.sector{border-radius:14px}
+/* Encabezado del sector: nombre grande arriba, indicadores abajo */
+.sector>button.sh{flex-wrap:wrap;row-gap:10px;padding:18px 18px 16px}
+.sh .nm{flex:1 0 100%;font:700 24px/1.1 var(--font-d);color:var(--gd-secondary);letter-spacing:.01em}
+.pill{border:1px solid var(--line);background:transparent;padding:3px 10px;font-size:12.5px}
+.pill.bad{border-color:rgba(217,118,106,.45)} .pill.warn{border-color:rgba(200,150,90,.5)} .pill.ok{border-color:rgba(217,182,42,.5)}
+.chev{color:var(--muted)}
+.sbtools{background:#1e2024}
+.row{padding:14px 18px}
+.seg button,.btn,.chip{background:transparent;border-color:#34373c;color:var(--gd-secondary)}
+.seg button[aria-pressed=true].ok{background:var(--ok-bg);border-color:var(--gd-accent);color:var(--gd-accent)}
+.seg button[aria-pressed=true].reg{background:var(--warn-bg);border-color:var(--gd-primary);color:var(--gd-primary)}
+.seg button[aria-pressed=true].bad{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)}
+.btn.pri,.chip[aria-pressed=true],.sel[aria-pressed=true]{background:var(--gd-primary)!important;border-color:var(--gd-primary)!important;color:var(--gd-bg)!important}
+.btn.urg{color:var(--bad);border-color:rgba(217,118,106,.45)}
+.btn.urg[aria-pressed="true"]{background:#b9473b;border-color:#b9473b;color:#fff}
+.note{background:#1d1f23;border-color:var(--line)}
+.note.t-mant{border-left:4px solid var(--gd-primary)} .note.t-limp{border-left:4px solid var(--gd-accent)}
+.note.t-mant .ntag{color:var(--gd-primary)} .note.t-limp .ntag{color:var(--gd-accent)}
+textarea,.erow input[type=text],#login input,#login select,#rcv input,.meta input[type=date],select{background:#16181b;border-color:#34373c;color:var(--gd-secondary)}
+.thumbs img{border-color:#34373c}
 </style>
 </head>
 <body>
@@ -157,7 +194,7 @@ html[data-view=tel] body{padding-left:calc(50vw - 231px);padding-right:calc(50vw
   <h1>Gym Data · Recorrido</h1>
   <label class="lbl" for="lgMail">Email</label><input id="lgMail" type="email" autocomplete="username" required>
   <label class="lbl" for="lgPass">Contraseña</label><input id="lgPass" type="password" autocomplete="current-password" minlength="6" required>
-  <label class="lbl" for="lgGym" id="lgGymL">Gimnasio</label><input id="lgGym" type="text" autocomplete="organization" placeholder="Ej: Megatlon Núñez">
+  <label class="lbl" for="lgGym" id="lgGymL">Gimnasio</label><select id="lgGym"><option value="">Elegí tu gimnasio…</option></select>
   <div class="hint" id="lgGymH" style="color:var(--muted);text-shadow:none"></div>
   <button class="btn pri" type="submit" id="lgIn">Entrar</button>
   <button class="btn" type="button" id="lgUp">Crear cuenta en este gimnasio</button>
@@ -1336,7 +1373,12 @@ function applyRoleUI(){
   $("#logout").hidden=false;$("#refresh").hidden=sg;
 }
 const slug=t=>norm(t).replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"gimnasio";
-$("#lgGymH").textContent="Escribí el nombre del gimnasio de tu equipo. Los gimnasios nuevos los da de alta la dirección de Gym Data.";
+$("#lgGymH").textContent="Elegí el gimnasio de tu equipo. Si el tuyo no aparece, pedile a la dirección de Gym Data que lo dé de alta.";
+async function loadGymOpts(){
+  const r=await sb.rpc("gd_gimnasios_publicos");const sel=$("#lgGym");if(r.error||!sel)return;
+  let last="";try{last=localStorage.getItem("gd-gym")||""}catch(e){}
+  sel.innerHTML=`<option value="">Elegí tu gimnasio…</option>`+(r.data||[]).map(g=>`<option value="${esc(g.nombre)}"${norm(g.nombre)===norm(last)?" selected":""}>${esc(g.nombre)}</option>`).join("");
+}
 async function start(){
   if(started)return;started=true;
   assets=makeAssets();dict=makeDict();dl=makeDl();
@@ -1355,7 +1397,7 @@ async function start(){
       if(want&&want!==p.gym_id){const r=await sb.rpc("gd_cambiar_gimnasio",{codigo:pendingGym});
         if(r.error){await reject("No existe un gimnasio con ese nombre.");return}
         ({data:p}=await loadMe())}
-    }else if(!want||want!==p.gym_id){await reject(want?"Esa cuenta no pertenece a ese gimnasio. Revisá el nombre del gimnasio.":"Escribí el nombre del gimnasio.");return}
+    }else if(!want||want!==p.gym_id){await reject(want?"Esa cuenta no pertenece a ese gimnasio. Elegí el tuyo de la lista.":"Elegí tu gimnasio de la lista.");return}
   }
   loginTried=false;pendingGym="";
   me=p;isAdmin=p.rol==="admin";
@@ -1392,13 +1434,13 @@ $("#lgUp").addEventListener("click",async()=>{
   if(!email||password.length<6||!g){loginMsg("Completá el email, una contraseña de 6 o más caracteres y el gimnasio.");return}
   loginMsg("Buscando el gimnasio…");
   const f=await sb.rpc("gd_gym_nombre",{codigo:g});
-  if(f.error||!f.data){loginMsg("No existe un gimnasio con ese nombre. Si es nuevo, tocá “crear gimnasio nuevo”.");return}
+  if(f.error||!f.data){loginMsg("Elegí tu gimnasio de la lista.");return}
   loginMsg("Creando cuenta en "+f.data+"…");pendingGym=g;loginTried=true;
   const {data,error}=await sb.auth.signUp({email,password,options:{data:{gym:g}}});
   if(error){pendingGym="";loginTried=false;loginMsg(error.message);return}
   if(!data.session){pendingGym="";loginTried=false;loginMsg("Cuenta creada. Revisá tu email para confirmarla y después entrá.")}
 });
-try{const lg=localStorage.getItem("gd-gym");if(lg)$("#lgGym").value=lg}catch(e){}
+if(sb)loadGymOpts();
 async function logout(){await flushLog();await sb.auth.signOut();location.reload()}
 $("#logout").addEventListener("click",logout);
 $("#pendOut").addEventListener("click",logout);
